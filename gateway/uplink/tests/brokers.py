@@ -5,8 +5,12 @@ the cloud, and certificates from the real CA tool (tools/ca-tool).
   mTLS listener, CN as username; services listener with a password), with its wearable ACL in a
   host directory the uplink writes, as /var/lib/medmusketeer on the Pi. It runs as the host user
   (--userns=keep-id), so it reads the uplink's 0600 files as the mosquitto user does on the Pi.
+- The services listener binds every address inside the container (on the Pi: 127.0.0.1 only) and
+  is published on the host's 127.0.0.1, so the bridge, which runs on the host, can reach it. It has
+  the bridge's own account, gw_uplink, with the ACL block setup_mosquitto.sh writes.
 - The cloud stand-in has the cloud certificate (cloud.medmusketeer.local) on a mutual-TLS listener
-  for gateways (subscribe to the list, publish their own status), and a password listener inside
+  for gateways (subscribe to the list, publish their own status and forwarded wearable alerts and
+  statuses), and a password listener inside
   the container from which the tests publish the retained list. The real EMQX path is TC-C29/C30.
 - Wearables and monitors are mosquitto clients run inside the gateway container (podman exec).
 """
@@ -34,6 +38,7 @@ IMAGE = "docker.io/library/eclipse-mosquitto:2.0.21"  # the Pi's version (2026-1
 ROLE_NAME = "gateway.medmusketeer.local"
 PASSPHRASE = "uplink-test-ca-passphrase"
 SERVICES_USER, SERVICES_PASSWORD = "gw_services", "services-test-password"
+UPLINK_USER, UPLINK_PASSWORD = "gw_uplink", "uplink-test-password"
 CLOUD_USER, CLOUD_PASSWORD = "cloud", "cloud-test-password"
 CERTS = "/mosquitto/config/certs"
 
@@ -151,19 +156,24 @@ use_identity_as_username true
 allow_anonymous false
 acl_file /mosquitto/state/wearables.acl
 
-listener 1883 127.0.0.1
+listener 1883
 allow_anonymous false
 password_file /mosquitto/config/passwd
 acl_file /mosquitto/config/services.acl
 """)
         (self.config / "services.acl").write_text(
-            f"user {SERVICES_USER}\ntopic read mm/fixed/#\ntopic write mm/fixed/+/command\n")
-        (self.config / "passwd").write_text(password_line(SERVICES_USER, SERVICES_PASSWORD))
+            f"user {SERVICES_USER}\ntopic read mm/fixed/#\ntopic write mm/fixed/+/command\n\n"
+            f"user {UPLINK_USER}\ntopic read mm/fixed/+/alert\ntopic read mm/fixed/+/status\n")
+        (self.config / "passwd").write_text(password_line(SERVICES_USER, SERVICES_PASSWORD)
+                                            + password_line(UPLINK_USER, UPLINK_PASSWORD))
+        self.services_port: int | None = None
 
     def start(self) -> None:
-        subprocess.run([*self.run_args(), "-v", f"{self.state}:/mosquitto/state:Z", IMAGE],
+        subprocess.run([*self.run_args(), "-v", f"{self.state}:/mosquitto/state:Z", "-p", "127.0.0.1::1883", IMAGE],
                        check=True, capture_output=True)
         assert self.wait_log("listen socket on port 8883"), self.log()
+        port = subprocess.run(["podman", "port", self.name, "1883/tcp"], capture_output=True, text=True, check=True)
+        self.services_port = int(port.stdout.strip().splitlines()[0].rsplit(":", 1)[1])
 
     @property
     def reload_command(self) -> list[str]:
@@ -202,6 +212,12 @@ acl_file /mosquitto/config/services.acl
         self.exec("mosquitto_pub", *self.services(), "-q", "1",
                   "-t", f"mm/fixed/{self.material.ids[who]}/command", "-m", text)
 
+    def publish(self, who: str, kind: str, text: str, retain: bool = False) -> str:
+        """A new wearable connection publishing `text` on its own `kind` topic; the PUBACK line."""
+        result = self.exec("mosquitto_pub", *self.wearable(who), "-d", "-q", "1", *(["-r"] if retain else []),
+                           "-t", f"mm/fixed/{self.material.ids[who]}/{kind}", "-m", text)
+        return next((line for line in result.stdout.splitlines() if "PUBACK" in line), result.stdout + result.stderr)
+
     def fresh_publish(self, who: str, text: str) -> str:
         """A new connection's publish; the PUBACK reason line (mosquitto_pub -d)."""
         result = self.exec("mosquitto_pub", *self.wearable(who), "-d", "-q", "1",
@@ -233,7 +249,9 @@ password_file /mosquitto/config/passwd
 acl_file /mosquitto/config/cloud.acl
 """)
         # `pattern`, not `topic`: topic lines before any `user` line apply to anonymous clients only.
-        (self.config / "gateways.acl").write_text("pattern read mm/revocations/wearables\npattern write mm/gateway/%u/#\n")
+        (self.config / "gateways.acl").write_text(
+            "pattern read mm/revocations/wearables\npattern write mm/gateway/%u/#\n"
+            "pattern write mm/fixed/+/alert\npattern write mm/fixed/+/status\n")  # as EMQX allows (D5)
         (self.config / "cloud.acl").write_text(f"user {CLOUD_USER}\ntopic readwrite #\n")
         (self.config / "passwd").write_text(password_line(CLOUD_USER, CLOUD_PASSWORD))
         self.port: int | None = None
@@ -244,6 +262,7 @@ acl_file /mosquitto/config/cloud.acl
         port = subprocess.run(["podman", "port", self.name, "8883/tcp"], capture_output=True, text=True, check=True)
         self.port = int(port.stdout.strip().splitlines()[0].rsplit(":", 1)[1])
         self.watch_status()
+        self.watch_forwarded()
 
     def stop(self) -> None:
         subprocess.run(["podman", "stop", "-t", "1", self.name], check=True, capture_output=True)
@@ -254,6 +273,7 @@ acl_file /mosquitto/config/cloud.acl
         subprocess.run(["podman", "start", self.name], check=True, capture_output=True)
         assert self.wait_log("listen socket on port 8883", starts + 1)
         self.watch_status()
+        self.watch_forwarded()
 
     def cloud(self) -> list[str]:
         return ["-h", "127.0.0.1", "-p", "1883", "-V", "5", "-u", CLOUD_USER, "-P", CLOUD_PASSWORD]
@@ -263,6 +283,16 @@ acl_file /mosquitto/config/cloud.acl
         self.background(f"status-{time.monotonic_ns()}", ["mosquitto_sub", *self.cloud(), "-q", "1", "-v",
                                                           "-t", "mm/gateway/+/status"])
         assert self.wait_log("Received SUBSCRIBE", subscribes + 1)
+
+    def watch_forwarded(self) -> None:
+        """What reaches the cloud on the wearable topics, as the cloud's adapter would see it."""
+        subscribes = self.log().count("Received SUBSCRIBE")
+        self.background(f"fwd-{time.monotonic_ns()}", ["mosquitto_sub", *self.cloud(), "-q", "1", "-v",
+                                                       "-t", "mm/fixed/#"])
+        assert self.wait_log("Received SUBSCRIBE", subscribes + 1)
+
+    def forwarded(self) -> str:
+        return "".join(path.read_text() for path in sorted(self.out.glob("fwd-*.txt")))
 
     def statuses(self) -> str:
         return "".join(path.read_text() for path in sorted(self.out.glob("status-*.txt")))

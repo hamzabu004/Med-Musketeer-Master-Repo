@@ -59,9 +59,14 @@ topic read  mm/fixed/+/status
 topic read  mm/fixed/+/command_ack
 topic write mm/fixed/+/command
 topic write mm/fixed/+/result
+
+# The uplink bridge (gateway/uplink): forwards alerts and statuses to the cloud
+user gw_uplink
+topic read  mm/fixed/+/alert
+topic read  mm/fixed/+/status
 EOF
 
-echo "[4/6] Creating gw_services login"
+echo "[4/6] Creating gw_services login (gw_uplink's is created by setup_uplink.sh)"
 if [ ! -f "$PASSWD" ]; then
   mosquitto_passwd -c "$PASSWD" gw_services   # prompts for password
 else

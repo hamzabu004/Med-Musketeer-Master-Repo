@@ -1,20 +1,25 @@
-"""TC-B05 to TC-B08: the uplink enforcing the wearable revocation list on a real Mosquitto 2.0.21.
+"""TC-B05 to TC-B12 on a real Mosquitto 2.0.21: the uplink enforcing the wearable revocation list
+(TC-B05 to B08), and its bridge forwarding wearable messages to the cloud (TC-B09 to B12).
 
 The cases run in order on one gateway broker, one cloud stand-in and one set of wearables
 (tests/brokers.py). Set MM_EVIDENCE_DIR to keep the broker logs, the client output and
-tc_b05_b08_uplink.json. On the Pi itself these cases are procedure H-B06 (hardware_test_procedures.md).
+tc_b05_b12_uplink.json. On the Pi itself these cases are procedures H-B06 and H-B07
+(hardware_test_procedures.md).
 """
 import json
+import logging
 import os
+import re
 import subprocess
 import time
+import uuid
 from pathlib import Path
 
 import pytest
 
 from mm_uplink.config import Config
 from mm_uplink.service import Uplink
-from tests.brokers import CloudBroker, GatewayBroker, Material, podman_available
+from tests.brokers import UPLINK_PASSWORD, CloudBroker, GatewayBroker, Material, podman_available
 from tests.test_revocations import listing
 
 pytestmark = [pytest.mark.interop,
@@ -46,11 +51,14 @@ class World:
 
     def config(self) -> Config:
         certs = self.material.certs
+        secret = self.workdir / "uplink-local.secret"
+        secret.write_text(UPLINK_PASSWORD + "\n")
         return Config(cloud_host="127.0.0.1", cloud_port=self.cloud.port, cloud_name="cloud.medmusketeer.local",
                       ca_file=certs / "ca.crt", cert_file=certs / "gateway.crt", key_file=certs / "gateway.key",
                       state_file=self.gateway.state / "revocations.json", acl_file=self.gateway.acl,
                       mosquitto_pid_file=self.workdir / "unused.pid",
-                      reload_command=tuple(self.gateway.reload_command), retry_s=1)
+                      reload_command=tuple(self.gateway.reload_command), retry_s=1,
+                      local_host="127.0.0.1", local_port=self.gateway.services_port, local_password_file=secret)
 
     def start_uplink(self) -> Uplink:
         self.uplink = Uplink(self.config())
@@ -80,7 +88,7 @@ def world(tmp_path_factory):
     for container in (world.gateway, world.cloud):
         container.remove(EVIDENCE)
     if EVIDENCE:
-        (EVIDENCE / "tc_b05_b08_uplink.json").write_text(json.dumps(RECORD, indent=2) + "\n")
+        (EVIDENCE / "tc_b05_b12_uplink.json").write_text(json.dumps(RECORD, indent=2) + "\n")
         for path in world.gateway.out.glob("*.txt"):
             (EVIDENCE / f"client-{path.name}").write_text(path.read_text())
 
@@ -188,3 +196,122 @@ def test_tc_b08_offline_the_list_holds_and_on_reconnect_the_current_one_is_enfor
     RECORD["tc_b08"] = {"offline": {"a": "refused", "b": "accepted"},
                         "cloud_back_to_list_enforced_s": round(time.monotonic() - started, 3),
                         "after_reconnect": {"a": "accepted (lifted)", "c": "refused", "b": "accepted"}}
+
+
+# --- TC-B09 to TC-B12: the bridge ----------------------------------------------------------------
+# From here on the list is version 3 (c listed), and the uplink started in TC-B07 runs.
+
+def alert(marker: str) -> str:
+    return json.dumps({"v": 1, "msg_id": str(uuid.uuid4()), "marker": marker})
+
+
+def forwarded(world, who: str, kind: str, payload: str) -> int:
+    """How often the cloud received this payload on the wearable's topic."""
+    return world.cloud.forwarded().count(f"mm/fixed/{world.ids[who]}/{kind} {payload}\n")
+
+
+def test_tc_b09_a_wearables_alert_and_status_reach_the_cloud_unchanged(world):
+    gw, cloud, b = world.gateway, world.cloud, world.ids["b"]
+    assert gw.wait_log("as mm-uplink-bridge"), "the bridge never connected to the gateway broker"
+    payload, status = alert("b09"), '{"v":1,"state":"online","marker":"b09"}'
+    started = time.monotonic()
+    assert "RC:0" in gw.publish("b", "alert", payload)
+    assert wait(lambda: forwarded(world, "b", "alert", payload) >= 1) is not None, cloud.forwarded()[-2000:]
+    arrived = time.monotonic() - started  # includes starting mosquitto_pub in the container
+    assert "RC:0" in gw.publish("b", "status", status, retain=True)
+    assert wait(lambda: forwarded(world, "b", "status", status) >= 1) is not None
+    # Published by the gateway's own mTLS session (client id = its CN), which is what EMQX attests (D1).
+    gateway_id = world.material.ids["gateway"]
+    assert re.search(rf"Received PUBLISH from {gateway_id} \(d\d, q1, r0, m\d+, 'mm/fixed/{b}/alert'", cloud.log())
+    RECORD["tc_b09"] = {"publish_to_cloud_s": round(arrived, 3), "topic": f"mm/fixed/{b}/alert",
+                        "payload_unchanged": True, "cloud_retain": False, "publisher": gateway_id}
+    world.b09_status = status
+
+
+def test_tc_b10_a_listed_wearables_messages_are_not_forwarded_not_even_its_retained_status(world, caplog):
+    gw, uplink = world.gateway, world.uplink
+    caplog.set_level(logging.WARNING, logger="mm_uplink.bridge")
+    world.cloud.publish_list(json.dumps(listing(4)))  # nobody listed: c may publish
+    assert wait(lambda: uplink.enforcer.enforced_version == 4) is not None
+    assert gw.wait_log("Reloading config", gw.log().count("Reloading config"))
+    c_status = '{"v":1,"state":"online","marker":"b10-c"}'
+    assert "RC:0" in gw.publish("c", "status", c_status, retain=True)
+    assert wait(lambda: forwarded(world, "c", "status", c_status) == 1) is not None
+
+    world.cloud.publish_list(json.dumps(listing(5, world.ids["c"])))  # c listed; its status stays retained
+    assert wait(lambda: uplink.enforcer.enforced_version == 5) is not None
+    assert wait(lambda: DENIED in gw.fresh_publish("c", "c-after"), timeout=10) is not None
+    b_before = forwarded(world, "b", "status", world.b09_status)
+
+    world.stop_uplink()  # a new bridge session: Mosquitto hands it every retained status again
+    world.start_uplink()
+    assert wait(lambda: forwarded(world, "b", "status", world.b09_status) > b_before, timeout=30) is not None
+    time.sleep(1)
+    assert forwarded(world, "c", "status", c_status) == 1  # only the one sent before it was listed
+    assert f"status from {world.ids['c']}, a revoked wearable" in caplog.text
+    RECORD["tc_b10"] = {"listed": "c", "retained_status_of_listed_forwarded": False,
+                        "fresh_publish_of_listed": DENIED, "unlisted_retained_status_forwarded": True}
+
+
+def test_tc_b11_alerts_survive_a_cloud_outage_and_the_broker_survives_an_uplink_restart(world):
+    gw, cloud = world.gateway, world.cloud
+    # 1. The cloud is down, the uplink runs: paho holds the publishes, Mosquitto the unacknowledged originals.
+    cloud.stop()
+    during = [alert(f"b11-outage-{n}") for n in range(3)]
+    for payload in during:
+        assert "RC:0" in gw.publish("b", "alert", payload)
+    time.sleep(2)
+    cloud.restart()
+    back = wait(lambda: all(forwarded(world, "b", "alert", p) >= 1 for p in during), timeout=90, step=0.5)
+    assert back is not None, "alerts sent during the outage did not arrive"
+
+    # 2. The uplink stops while it holds unacknowledged alerts, and the broker reloads its
+    # configuration meanwhile (logrotate does, and the uplink at start). With a persistent bridge
+    # session this sequence crashes Mosquitto 2.0.21 (gaps.md); with the clean session it must not.
+    cloud.stop()
+    held = [alert(f"b11-restart-{n}") for n in range(2)]
+    for payload in held:
+        assert "RC:0" in gw.publish("b", "alert", payload)
+    time.sleep(1)
+    world.stop_uplink()
+    reloads = gw.log().count("Reloading config")
+    subprocess.run(gw.reload_command, check=True, capture_output=True)
+    assert gw.wait_log("Reloading config", reloads + 1)
+    while_down = alert("b11-while-down")
+    assert "RC:0" in gw.publish("b", "alert", while_down)  # nobody subscribed: Mosquitto drops it
+    sessions = gw.log().count("as mm-uplink-bridge")
+    cloud.restart()
+    world.start_uplink()
+    assert gw.wait_log("as mm-uplink-bridge", sessions + 1), "the bridge did not reconnect"
+    after = alert("b11-after-restart")
+    started = time.monotonic()
+    assert "RC:0" in gw.publish("b", "alert", after)
+    arrived = wait(lambda: forwarded(world, "b", "alert", after) >= 1, timeout=90, step=0.5)
+    arrived = None if arrived is None else time.monotonic() - started
+    running = subprocess.run(["podman", "inspect", "-f", "{{.State.Running}}", gw.name], capture_output=True, text=True)
+    assert running.stdout.strip() == "true", "the gateway broker died"
+    assert arrived is not None, "an alert sent after the uplink restarted did not arrive"
+    time.sleep(2)
+    counts = {p: forwarded(world, "b", "alert", p) for p in during}
+    RECORD["tc_b11"] = {"cloud_outage": {"sent": len(during), "arrived": sum(1 for c in counts.values() if c),
+                                         "deliveries_per_alert": sorted(counts.values()),
+                                         "cloud_back_to_arrived_s": round(back, 3)},
+                        "uplink_restart": {"held_when_stopped": len(held),
+                                           "held_delivered": sum(1 for p in held if forwarded(world, "b", "alert", p)),
+                                           "sent_while_stopped_delivered": forwarded(world, "b", "alert", while_down),
+                                           "gateway_broker_survived_reload": True,
+                                           "after_restart_publish_to_cloud_s": round(arrived, 3)}}
+
+
+def test_tc_b12_each_wearables_last_status_is_sent_again_when_the_cloud_reconnects(world):
+    gw, cloud = world.gateway, world.cloud
+    bridge_sessions = gw.log().count("as mm-uplink-bridge")
+    before = forwarded(world, "b", "status", world.b09_status)
+    cloud.stop()
+    cloud.restart()
+    replayed = wait(lambda: forwarded(world, "b", "status", world.b09_status) > before, timeout=90, step=0.5)
+    assert replayed is not None, "the wearable's status was not sent again"
+    assert gw.log().count("as mm-uplink-bridge") == bridge_sessions  # from memory, not a new local session
+    assert forwarded(world, "c", "status", '{"v":1,"state":"online","marker":"b10-c"}') == 1  # still listed
+    RECORD["tc_b12"] = {"status_sent_again_after_cloud_reconnect": True, "new_local_session": False,
+                        "listed_wearable_replayed": False, "cloud_back_to_status_s": round(replayed, 3)}

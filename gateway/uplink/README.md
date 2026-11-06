@@ -1,11 +1,26 @@
 # Gateway uplink (`mm-uplink`)
 
-The fixed gateway's own connection to the cloud (Iteration 4). This first version does three things:
+The fixed gateway's own connection to the cloud (Iteration 4). It does four things:
 - connects to the cloud's EMQX gateway listener with mutual TLS. It uses the gateway certificate deployed by `mmca deploy`, and verifies the cloud as `cloud.medmusketeer.local` with strict X.509 checks, whatever address it dials;
 - reports the gateway's own status (`status-v1` on `mm/gateway/{id}/status`), with the revocation list version it enforces;
-- keeps the wearable revocation list and enforces it on the gateway's Mosquitto (`docs/decisions/cloud-backend.md` D16; plan in `docs/iterations/iteration-4-revocation-sync.md`).
+- keeps the wearable revocation list and enforces it on the gateway's Mosquitto (`docs/decisions/cloud-backend.md` D16; plan in `docs/iterations/iteration-4-revocation-sync.md`);
+- forwards the wearables' alerts and statuses to the cloud (the bridge, `mm_uplink/bridge.py`; below).
 
-Forwarding wearable messages and the outage backlog will be added to this same service. Before forwarding a wearable's message they must check `RevocationStore.listed(device_id)`.
+The outage backlog and the gateway's classifier and IDS (Iteration 5) are not built yet.
+
+## How wearable messages are forwarded
+
+```
+wearable ──mTLS──► Mosquitto ──127.0.0.1:1883, gw_uplink──► bridge ──► the uplink's EMQX session
+                   mm/fixed/{w}/alert|status                         same topic, payload unchanged, QoS 1
+```
+
+- Only `alert` and `status`, unchanged. EMQX attests which gateway sent them (`cloud-backend.md` D1), and the cloud checks them.
+- A wearable on the revocation list is dropped here too (`RevocationStore.listed`): the broker's ACL cannot stop a retained status it published before it was listed.
+- A message is acknowledged to Mosquitto only after the cloud has acknowledged it. During a cloud outage the messages wait (Mosquitto holds what is not yet acknowledged, paho what it has not yet delivered) and arrive when the cloud is back. The cloud discards duplicates.
+- When the cloud connection comes back, each wearable's last status is sent again, so the cloud no longer shows them as `unknown`.
+- **Limit:** the bridge's session on Mosquitto is clean, so what a wearable sends while the uplink is stopped or restarting is lost. A persistent session would keep it, but Mosquitto 2.0.21 (the Pi's version) crashes when a persistent session is offline during a configuration reload with `per_listener_settings true`, and the uplink reloads the broker whenever the revocation list changes. The reproduction is in `docs/decisions/gaps.md`. Keeping messages across restarts is part of the outage backlog design.
+- Its login, `gw_uplink`, may only read those two topics (`/etc/mosquitto/acl/services.acl`). `setup_uplink.sh` creates it with a random password in `/etc/medmusketeer/uplink-local.secret`. Without that file the uplink still runs and enforces the list, but logs that it forwards nothing.
 
 ## How the list is enforced
 
@@ -33,7 +48,7 @@ sudo tools/Fixed-Gateway-Setup/setup_uplink.sh mqtt.medmusketeer.site
 journalctl -u medmusketeer-uplink -f
 ```
 
-It installs the package into `/opt/medmusketeer/uplink`, writes `/etc/medmusketeer/uplink.toml` (every key is documented in `deploy/uplink.toml.example`), and enables `medmusketeer-uplink.service`. An existing `uplink.toml` is left alone: to move a gateway to another cloud address, edit its `host` and `sudo systemctl restart medmusketeer-uplink`. The cloud refuses the gateway ("Not authorized") until the system admin has registered it, added its certificate's fingerprint and activated it (`cloud/README.md`, "EMQX gateway listener"). The cloud's certificate chain must verify strictly. A CA made by `mmca` before 2026-10-24 does not; replace it first (`iteration-4-revocation-sync.md`, Slice 0).
+It installs the package into `/opt/medmusketeer/uplink`, creates the bridge's `gw_uplink` login, writes `/etc/medmusketeer/uplink.toml` (every key is documented in `deploy/uplink.toml.example`), and enables `medmusketeer-uplink.service`. An existing `uplink.toml` is left alone: to move a gateway to another cloud address, edit its `host` and `sudo systemctl restart medmusketeer-uplink`. The cloud refuses the gateway ("Not authorized") until the system admin has registered it, added its certificate's fingerprint and activated it (`cloud/README.md`, "EMQX gateway listener"). The cloud's certificate chain must verify strictly. A CA made by `mmca` before 2026-10-24 does not; replace it first (`iteration-4-revocation-sync.md`, Slice 0).
 
 ## Tests
 
@@ -41,7 +56,7 @@ It installs the package into `/opt/medmusketeer/uplink`, writes `/etc/medmuskete
 cd gateway/uplink
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 .venv/bin/python -m pytest -m "not interop"   # unit tests
-./run_uplink_tests.sh                          # all, with TC-B05 to TC-B08; evidence in docs/testing/evidence/<date>/uplink/
+./run_uplink_tests.sh                          # all, with TC-B05 to TC-B12; evidence in docs/testing/evidence/<date>/uplink/
 ```
 
-TC-B05 to TC-B08 need podman and `eclipse-mosquitto:2.0.21`, the Pi's version. They run the uplink against a gateway broker configured as `setup_mosquitto.sh` does, and a Mosquitto stand-in for the cloud with the cloud certificate. The real EMQX side is covered by TC-C29 and TC-C30.
+TC-B05 to TC-B12 need podman and `eclipse-mosquitto:2.0.21`, the Pi's version. They run the uplink against a gateway broker configured as `setup_mosquitto.sh` does (except that its services listener is published to the host), and a Mosquitto stand-in for the cloud with the cloud certificate. The real EMQX side is covered by TC-C14, TC-C20, TC-C29 and TC-C30.

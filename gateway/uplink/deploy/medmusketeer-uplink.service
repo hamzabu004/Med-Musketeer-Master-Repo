@@ -2,7 +2,7 @@
 # Runs as mosquitto: it owns the generated ACL file (Mosquitto 2.x wants its files owned by it)
 # and signals the broker to reload it, and it reads the gateway certificate the broker uses.
 [Unit]
-Description=MedMusketeer gateway uplink (cloud connection, wearable revocation list)
+Description=MedMusketeer gateway uplink (cloud connection, wearable revocation list, bridge)
 Wants=network-online.target
 After=network-online.target mosquitto.service
 
