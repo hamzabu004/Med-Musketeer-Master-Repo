@@ -59,8 +59,8 @@ config WEARABLE_SCREEN_BUTTON_GPIO
     range 0 48
     default 1
     help
-        Configured as an input with the internal pull-up. The firmware has only one screen,
-        so a press does nothing yet.
+        Each press switches the OLED between the status screen and the live ECG screen, in
+        any connection state.
 
 menu "ADS1292R ECG front end (SPI)"
 
@@ -110,15 +110,24 @@ config WEARABLE_ADS_GPIO2_GPIO
     default 16
 
 config WEARABLE_ADS_CLK_GPIO
-    int "ADS CLK GPIO, input"
+    int "ADS CLK GPIO (output: 512 kHz clock from the ESP)"
     range 0 48
     default 15
     help
-        The ADS1292R runs from its internal oscillator (CLKSEL), so the ESP only listens on
-        this pin and never drives it.
+        The module ties CLKSEL low, so the ADS1292R has no clock of its own: the ESP drives a
+        512 kHz square wave (LEDC timer 0, channel 0) on this pin. Without it the chip neither
+        converts nor answers on SPI.
+
+config WEARABLE_ADS_ECG_CHANNEL
+    int "ADS1292R channel that carries the ECG (1 or 2)"
+    range 1 2
+    default 2
+    help
+        On the ADS1292R, channel 1 is shared with respiration, so ECG modules usually wire the
+        electrodes to channel 2. The other channel is powered down.
 
 config WEARABLE_ADS_SPI_HZ
-    int "SPI clock (Hz), mode 1, MSB first"
+    int "SPI clock for data reads (Hz), mode 1, MSB first"
     range 1000000 4000000
     default 2000000
 

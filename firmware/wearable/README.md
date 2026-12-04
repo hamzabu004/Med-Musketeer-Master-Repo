@@ -17,11 +17,20 @@ Board: ESP32-S3-N16R8 (DevKitC-1 style), powered from the battery pack's 5 V int
 | | CS (out, active low) | 10 |
 | | MOSI / MISO / SCK | 9 / 8 / 18 |
 | | GPIO1 / GPIO2 (in) | 17 / 16 |
-| | CLK (in; internal oscillator) | 15 |
+| | CLK (out: 512 kHz from the ESP) | 15 |
 
 The OLED module is sold as an SSD1306 but carries an SH1106, so **OLED controller** in menuconfig defaults to SH1106; an SSD1306 driver leaves the screen showing noise. Set the ADS1292R module's LOGIC jumper to 3.3 V. Buttons read low when pressed and are debounced for 30 ms. Do not use GPIO 0, 3, 45, 46 (strapping), 19, 20 (USB), 35–37 (octal PSRAM), 43, 44 (UART0) or 48 (RGB LED).
 
-The firmware does not talk to the ADS1292R yet and SW2 has no action yet; their pins are only reserved. Change any pin, the OLED address or the SPI clock under **MedMusketeer Wearable** in `idf.py menuconfig`.
+The ADS1292R module ties CLKSEL low, so the chip has no clock of its own: the firmware drives a 512 kHz square wave on GPIO 15. Without it the chip neither converts nor answers on SPI. Change any pin, the OLED address, the ECG channel (default 2) or the SPI clock under **MedMusketeer Wearable** in `idf.py menuconfig`.
+
+## Screens
+
+SW2 switches the OLED between two screens, in any connection state:
+
+- **Status:** the QR code, the Wi-Fi and MQTT state, and alert results. The network code keeps updating it while the ECG screen is shown, and SW2 brings back the latest one.
+- **Live ECG:** about 3 s of the ADS1292R signal (500 SPS, gain 6), newest on the right, auto-scaled to at least 1 mV. The baseline is removed (about 0.3 Hz) and a 10-sample average removes 50 Hz mains. `LEADS OFF` appears at the top right when the lead-off comparators report it for 250 ms. If the chip does not answer at boot, the screen says `SENSOR NOT FOUND`.
+
+An SW1 press and the BLE pairing passkey switch back to the status screen, so their messages are always seen. The ECG is shown on the device only; it is not published yet (Iteration 5).
 
 ## Build mode
 

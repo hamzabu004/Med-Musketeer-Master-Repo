@@ -1,9 +1,12 @@
+#include "driver/gpio.h"
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "nvs_flash.h"
 
 #include "display.h"
+#include "ecg.h"
+#include "screens.h"
 
 #if CONFIG_WEARABLE_MODE_FIXED
 #include "fixed_path.h"
@@ -23,6 +26,9 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     ESP_ERROR_CHECK(display_init());
+    ESP_ERROR_CHECK(gpio_install_isr_service(0)); /* shared by the ADS1292R DRDY and SW1 */
+    if (ecg_start() != ESP_OK) ESP_LOGE(TAG, "ECG front end not started; the ECG screen says so");
+    screens_start();
 
 #if CONFIG_WEARABLE_MODE_FIXED
     ESP_LOGI(TAG, "Fixed path build");

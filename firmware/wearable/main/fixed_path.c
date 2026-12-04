@@ -279,6 +279,7 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg)
             io.passkey = esp_random() % 1000000;
             char passkey[7];
             snprintf(passkey, sizeof(passkey), "%06" PRIu32, io.passkey);
+            display_set_screen(DISPLAY_SCREEN_STATUS); /* the passkey must be visible */
             display_show_text("ENTER PASSKEY", "ON YOUR PHONE", "", passkey, "", "");
             ESP_LOGI(TAG, "BLE passkey displayed on OLED");
             return ble_sm_inject_io(event->passkey.conn_handle, &io);
@@ -594,6 +595,7 @@ static void alert_publish_task(void *arg)
         }
         vTaskDelay(pdMS_TO_TICKS(BUTTON_DEBOUNCE_MS));
         if (gpio_get_level(CONFIG_WEARABLE_ALERT_BUTTON_GPIO) != 0) continue; /* bounce */
+        display_set_screen(DISPLAY_SCREEN_STATUS); /* show the alert result, even from the ECG screen */
 
         if (!mqtt_connected || !wifi_has_ip || !device_id[0] || !alert_topic[0]) {
             ESP_LOGW(TAG, "Alert button pressed while not connected; alert dropped");
@@ -632,17 +634,8 @@ static void alert_publish_task(void *arg)
     }
 }
 
-static void start_buttons(void)
+static void start_alert_button(void)
 {
-    /* SW2 (change screen) has no handler yet; the pull-up keeps it from floating. */
-    const gpio_config_t screen_button = {
-        .pin_bit_mask = 1ULL << CONFIG_WEARABLE_SCREEN_BUTTON_GPIO,
-        .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_ENABLE,
-        .intr_type = GPIO_INTR_DISABLE,
-    };
-    ESP_ERROR_CHECK(gpio_config(&screen_button));
-
     const gpio_config_t button = {
         .pin_bit_mask = 1ULL << CONFIG_WEARABLE_ALERT_BUTTON_GPIO,
         .mode = GPIO_MODE_INPUT,
@@ -650,7 +643,11 @@ static void start_buttons(void)
         .intr_type = GPIO_INTR_NEGEDGE,
     };
     ESP_ERROR_CHECK(gpio_config(&button));
-    ESP_ERROR_CHECK(gpio_install_isr_service(0));
+    vTaskDelay(pdMS_TO_TICKS(5));
+    if (gpio_get_level(CONFIG_WEARABLE_ALERT_BUTTON_GPIO) == 0) {
+        ESP_LOGW(TAG, "SW1 (GPIO %d) reads pressed at start-up; check its wiring",
+                 CONFIG_WEARABLE_ALERT_BUTTON_GPIO);
+    }
     ESP_ERROR_CHECK(gpio_isr_handler_add(CONFIG_WEARABLE_ALERT_BUTTON_GPIO, alert_button_isr, NULL));
 }
 
@@ -857,7 +854,7 @@ void fixed_path_start(void)
     ESP_ERROR_CHECK(mqtt_client_mutex ? ESP_OK : ESP_ERR_NO_MEM);
     ESP_ERROR_CHECK(xTaskCreate(alert_publish_task, "wearable_alerts", 6144,
                                 NULL, 4, &alert_task_handle) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
-    start_buttons();
+    start_alert_button();
     config_queue = xQueueCreate(1, sizeof(network_request_t));
     ESP_ERROR_CHECK(config_queue ? ESP_OK : ESP_ERR_NO_MEM);
     xTaskCreate(network_task, "wearable_network", 6144, NULL, 5, NULL);
