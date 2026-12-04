@@ -4,14 +4,24 @@ This ESP-IDF project is the wearable's firmware: BLE Wi-Fi onboarding and a fixe
 
 ## Hardware
 
-- ESP32-S3
-- SH1106 128×64 I²C OLED
-- Default I²C pins: SDA GPIO 9, SCL GPIO 3
-- Default OLED address: `0x3C`
-- Alert push button between GPIO 21 and GND (active low; the internal pull-up is used)
-- AD8232 ECG front end, wired but not yet read by the firmware (Iteration 5): OUTPUT GPIO 2 (must be an ADC1 pin, GPIO 1–10, since ADC2 is shared with Wi-Fi), LO+ GPIO 15, LO− GPIO 38, SDN GPIO 5
+Board: ESP32-S3-N16R8 (DevKitC-1 style), powered from the battery pack's 5 V into 5Vin. The ADS1292R and the OLED run from the ESP's 3V3.
 
-Change the OLED pins/address, the button GPIO and the AD8232 pins under **MedMusketeer Wearable** in `idf.py menuconfig`.
+| Part | Signal | GPIO |
+|---|---|---|
+| 128×64 OLED (I²C, `0x3C`) | SDA / SCL | 5 / 4 |
+| SW1, send alert (to GND) | input, internal pull-up | 2 |
+| SW2, change screen (to GND) | input, internal pull-up | 1 |
+| ADS1292R (SPI mode 1, MSB first, 1–4 MHz) | PWDN/RESET (out) | 13 |
+| | START (out) | 12 |
+| | DRDY (in, active low) | 11 |
+| | CS (out, active low) | 10 |
+| | MOSI / MISO / SCK | 9 / 8 / 18 |
+| | GPIO1 / GPIO2 (in) | 17 / 16 |
+| | CLK (in; internal oscillator) | 15 |
+
+The OLED module is sold as an SSD1306 but carries an SH1106, so **OLED controller** in menuconfig defaults to SH1106; an SSD1306 driver leaves the screen showing noise. Set the ADS1292R module's LOGIC jumper to 3.3 V. Buttons read low when pressed and are debounced for 30 ms. Do not use GPIO 0, 3, 45, 46 (strapping), 19, 20 (USB), 35–37 (octal PSRAM), 43, 44 (UART0) or 48 (RGB LED).
+
+The firmware does not talk to the ADS1292R yet and SW2 has no action yet; their pins are only reserved. Change any pin, the OLED address or the SPI clock under **MedMusketeer Wearable** in `idf.py menuconfig`.
 
 ## Build mode
 

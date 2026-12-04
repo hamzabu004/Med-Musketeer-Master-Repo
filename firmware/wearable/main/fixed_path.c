@@ -62,7 +62,7 @@ static const char *TAG = "fixed_path";
 #define DEVICE_ID_MAX_LEN 64
 #define TOPIC_MAX_LEN 96
 #define MQTT_BUFFER_SIZE 4096 /* an alert is about 3.2 KB; the default buffer is 1 KB */
-#define BUTTON_DEBOUNCE_MS 50
+#define BUTTON_DEBOUNCE_MS 30
 #define BUTTON_COOLDOWN_MS 2000
 #define ALERT_SCREEN_MS 3000 /* how long an alert result stays on the OLED */
 #define STATUS_ONLINE "{\"v\":1,\"state\":\"online\"}"
@@ -632,8 +632,17 @@ static void alert_publish_task(void *arg)
     }
 }
 
-static void start_alert_button(void)
+static void start_buttons(void)
 {
+    /* SW2 (change screen) has no handler yet; the pull-up keeps it from floating. */
+    const gpio_config_t screen_button = {
+        .pin_bit_mask = 1ULL << CONFIG_WEARABLE_SCREEN_BUTTON_GPIO,
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_ENABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    ESP_ERROR_CHECK(gpio_config(&screen_button));
+
     const gpio_config_t button = {
         .pin_bit_mask = 1ULL << CONFIG_WEARABLE_ALERT_BUTTON_GPIO,
         .mode = GPIO_MODE_INPUT,
@@ -848,7 +857,7 @@ void fixed_path_start(void)
     ESP_ERROR_CHECK(mqtt_client_mutex ? ESP_OK : ESP_ERR_NO_MEM);
     ESP_ERROR_CHECK(xTaskCreate(alert_publish_task, "wearable_alerts", 6144,
                                 NULL, 4, &alert_task_handle) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
-    start_alert_button();
+    start_buttons();
     config_queue = xQueueCreate(1, sizeof(network_request_t));
     ESP_ERROR_CHECK(config_queue ? ESP_OK : ESP_ERR_NO_MEM);
     xTaskCreate(network_task, "wearable_network", 6144, NULL, 5, NULL);

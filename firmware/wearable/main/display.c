@@ -5,7 +5,11 @@
 #include "esp_check.h"
 #include "esp_lcd_io_i2c.h"
 #include "esp_lcd_panel_ops.h"
+#if CONFIG_WEARABLE_OLED_SSD1306
+#include "esp_lcd_panel_ssd1306.h"
+#else
 #include "esp_lcd_panel_sh1106.h"
+#endif
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -119,12 +123,25 @@ esp_err_t display_init(void)
     ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_i2c(bus, &io_config, &io), TAG,
                         "OLED I2C IO init failed");
 
+#if CONFIG_WEARABLE_OLED_SSD1306
+    esp_lcd_panel_ssd1306_config_t ssd1306_config = {
+        .height = OLED_HEIGHT,
+    };
+    esp_lcd_panel_dev_config_t panel_config = {
+        .bits_per_pixel = 1,
+        .reset_gpio_num = -1,
+        .vendor_config = &ssd1306_config,
+    };
+    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_ssd1306(io, &panel_config, &panel), TAG,
+                        "SSD1306 init failed");
+#else
     esp_lcd_panel_dev_config_t panel_config = {
         .bits_per_pixel = 1,
         .reset_gpio_num = -1,
     };
     ESP_RETURN_ON_ERROR(esp_lcd_new_panel_sh1106(io, &panel_config, &panel), TAG,
                         "SH1106 init failed");
+#endif
     ESP_RETURN_ON_ERROR(esp_lcd_panel_reset(panel), TAG, "OLED reset failed");
     ESP_RETURN_ON_ERROR(esp_lcd_panel_init(panel), TAG, "OLED panel init failed");
     ESP_RETURN_ON_ERROR(esp_lcd_panel_disp_on_off(panel, true), TAG, "OLED enable failed");

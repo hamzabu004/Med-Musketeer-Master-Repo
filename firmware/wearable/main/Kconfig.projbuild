@@ -12,50 +12,116 @@ config WEARABLE_MODE_MOBILE
 
 endchoice
 
+# Pin defaults follow the wiring in the wearable README (ESP32-S3-N16R8).
+# Do not use GPIO 0, 3, 45, 46 (strapping), 19, 20 (USB), 35-37 (octal PSRAM),
+# 43, 44 (UART0 console) or 48 (RGB LED).
+
+choice WEARABLE_OLED_CONTROLLER
+    prompt "OLED controller"
+    default WEARABLE_OLED_SH1106
+    help
+        Many 128x64 I2C modules sold as SSD1306 carry an SH1106. The wrong choice leaves the
+        screen showing noise even though I2C works.
+
+config WEARABLE_OLED_SH1106
+    bool "SH1106"
+
+config WEARABLE_OLED_SSD1306
+    bool "SSD1306"
+
+endchoice
+
 config WEARABLE_OLED_SDA_GPIO
-    int "SH1106 I2C SDA GPIO"
+    int "OLED I2C SDA GPIO"
     range 0 48
-    default 9
+    default 5
 
 config WEARABLE_OLED_SCL_GPIO
-    int "SH1106 I2C SCL GPIO"
+    int "OLED I2C SCL GPIO"
     range 0 48
-    default 3
+    default 4
 
 config WEARABLE_OLED_I2C_ADDRESS
-    hex "SH1106 I2C address"
+    hex "OLED I2C address"
     range 0x3C 0x3D
     default 0x3C
 
 config WEARABLE_ALERT_BUTTON_GPIO
-    int "Alert push button GPIO (active low, internal pull-up)"
+    int "SW1 alert button GPIO (to GND, internal pull-up)"
     range 0 48
-    default 21
+    default 2
     help
         A press publishes one alert with a synthetic ECG segment. It stands in for the on-device
         model until Iteration 5.
 
-config WEARABLE_ECG_OUTPUT_GPIO
-    int "AD8232 OUTPUT GPIO (ADC1: GPIO 1-10)"
-    range 1 10
-    default 2
+config WEARABLE_SCREEN_BUTTON_GPIO
+    int "SW2 change-screen button GPIO (to GND, internal pull-up)"
+    range 0 48
+    default 1
     help
-        Analog ECG signal. Must be an ADC1 pin, because ADC2 is shared with Wi-Fi.
-        The firmware does not sample the AD8232 until Iteration 5.
+        Configured as an input with the internal pull-up. The firmware has only one screen,
+        so a press does nothing yet.
 
-config WEARABLE_ECG_LO_PLUS_GPIO
-    int "AD8232 LO+ (leads-off detect) GPIO"
+menu "ADS1292R ECG front end (SPI)"
+
+config WEARABLE_ADS_PWDN_GPIO
+    int "PWDN/RESET GPIO (output: high = run, low pulse = reset)"
+    range 0 48
+    default 13
+
+config WEARABLE_ADS_START_GPIO
+    int "START GPIO (output: high = start conversions)"
+    range 0 48
+    default 12
+
+config WEARABLE_ADS_DRDY_GPIO
+    int "DRDY GPIO (input, active low, falling-edge interrupt)"
+    range 0 48
+    default 11
+
+config WEARABLE_ADS_CS_GPIO
+    int "CS GPIO (output, active low)"
+    range 0 48
+    default 10
+
+config WEARABLE_ADS_MOSI_GPIO
+    int "MOSI (DIN) GPIO"
+    range 0 48
+    default 9
+
+config WEARABLE_ADS_MISO_GPIO
+    int "MISO (DOUT) GPIO"
+    range 0 48
+    default 8
+
+config WEARABLE_ADS_SCK_GPIO
+    int "SCK (SCLK) GPIO"
+    range 0 48
+    default 18
+
+config WEARABLE_ADS_GPIO1_GPIO
+    int "ADS GPIO1 (spare I/O) GPIO, input"
+    range 0 48
+    default 17
+
+config WEARABLE_ADS_GPIO2_GPIO
+    int "ADS GPIO2 (spare I/O) GPIO, input"
+    range 0 48
+    default 16
+
+config WEARABLE_ADS_CLK_GPIO
+    int "ADS CLK GPIO, input"
     range 0 48
     default 15
+    help
+        The ADS1292R runs from its internal oscillator (CLKSEL), so the ESP only listens on
+        this pin and never drives it.
 
-config WEARABLE_ECG_LO_MINUS_GPIO
-    int "AD8232 LO- (leads-off detect) GPIO"
-    range 0 48
-    default 38
+config WEARABLE_ADS_SPI_HZ
+    int "SPI clock (Hz), mode 1, MSB first"
+    range 1000000 4000000
+    default 2000000
 
-config WEARABLE_ECG_SDN_GPIO
-    int "AD8232 SDN (shutdown, active low) GPIO"
-    range 0 48
-    default 5
+endmenu
 
 endmenu
