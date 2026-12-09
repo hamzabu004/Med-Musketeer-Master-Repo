@@ -2,6 +2,7 @@
 
 - **Owner:** Hamza Tariq (M2 firmware, M5 gateway, M7 cloud, M8 dashboard)
 - **Status:** Planned (2026-11-06). Slice 2 built on 2026-11-26 for the ADS1292, with the on-device model (Slice 2b): compiled for the ESP32-S3 and tested on the host; not yet run on the board.
+- **Status (2026-12-09):** Slices 1, 3, 4, 5 and 6 built on `feat/ecg-on-request` (change log 2026-12-09-05). H-W05 passed on the gateway Pi with the ADS1292R wearable. Not yet run: H-W04 (500 SPS over 60 s was measured with 0 lost, but not with an electrode pulled), H-W06, and H-W07 end to end, which needs the Pi's uplink updated (`setup_uplink.sh` from this branch) and the cloud deployed.
 - **Scope change (2026-11-06):** `scope.md` listed ECG evaluation, the edge model, the gateway classifier and IDS/IPS under Iteration 5. They move to **Iteration 7**, which runs in parallel with its own owners (D-0). This iteration is ECG acquisition and on-demand live ECG.
 - **Scope change (2026-11-26):** the ADS1292 arrived. It replaces the AD8232, which is dropped. The on-device model (a 1D-CNN from the model owners) moves from Iteration 7 into this iteration and raises alerts (D-13 to D-15). ECG evaluation, the gateway classifier and IDS/IPS stay in Iteration 7.
 - **Depends on:**
