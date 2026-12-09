@@ -114,6 +114,8 @@ def recording_lines(seqs=(0, 1, 2), final_seq=2, recording=None, n=500):
 
 def test_h_w05_a_whole_recording_passes():
     rid, lines = recording_lines()
+    report = check(lines[1:], DEVICE)  # gw_services cannot read commands: usually none in a capture
+    assert report.errors == [] and report.recordings == {rid: "duration"}
     report = check(lines, DEVICE)
     assert report.errors == [] and report.warnings == []
     assert report.counts == {"alert": 0, "status": 0, "command": 1, "command_ack": 1, "telemetry": 3}
@@ -135,7 +137,7 @@ def test_h_w05_telemetry_without_an_accepted_start_fails():
     from tests.messages import command_ack_payload
     rid, lines = recording_lines()
     lines[1] = line("command_ack", command_ack_payload(rid, "rejected", reason="busy"))
-    assert any("no accepted ecg_start" in e for e in check(lines, DEVICE).errors)
+    assert any("no accepted ack" in e for e in check(lines, DEVICE).errors)
 
 
 def test_h_w05_a_wrong_first_sample_fails():

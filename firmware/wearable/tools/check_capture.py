@@ -12,7 +12,8 @@ repeats, and segment_start is not later than sent_at.
 
 On-demand ECG (Iteration 5): commands (command-v1, as the gateway republishes them), acks
 (command-ack-v1) and telemetry (telemetry-v1) are checked too. Per recording: it follows an
-accepted ack of its start command, seq goes up by 1 (a gap is reported as a warning: the wearable
+accepted ack of its start command (the recording_id is the start's command_id; gw_services cannot
+read commands, so a capture usually has none), seq goes up by 1 (a gap is reported as a warning: the wearable
 skips a chunk when its outbox is full), first_sample follows the previous chunk, fs_hz does not
 change, and nothing comes after the final chunk. Each command gets exactly one ack, repeated only
 for a redelivered command. Exits 1 if any line fails.
@@ -52,8 +53,7 @@ def check(lines: list[str], device_id: str | None = None) -> Report:
     last_seq: dict[str, int] = {}
     seen_ids: set[tuple[str, str]] = set()
     acks: dict[str, str] = {}  # command_id -> the first ack's status/reason
-    accepted_starts: set[str] = set()
-    starts: set[str] = set()
+    accepted: set[str] = set()  # command_ids acked as accepted
     recordings: dict[str, Recording] = {}
     for number, line in enumerate(lines, 1):
         line = line.strip()
@@ -77,9 +77,7 @@ def check(lines: list[str], device_id: str | None = None) -> Report:
             fail(f"{msg_type} is not valid: {error}".replace("\n", "; "))
             continue
         report.counts[msg_type] = report.counts.get(msg_type, 0) + 1
-        if msg_type == "command":
-            if payload.root.type == "ecg_start":
-                starts.add(str(payload.root.command_id))
+        if msg_type == "command":  # in a capture only when the subscriber may read commands
             continue
         if msg_type == "command_ack":
             ack = f"{payload.status}/{payload.reason}"
@@ -87,11 +85,11 @@ def check(lines: list[str], device_id: str | None = None) -> Report:
             if command_id in acks and acks[command_id] != ack:
                 fail(f"command {command_id} acked {ack} after {acks[command_id]}")
             acks.setdefault(command_id, ack)
-            if payload.status == "accepted" and command_id in starts:
-                accepted_starts.add(command_id)
+            if payload.status == "accepted":
+                accepted.add(command_id)
             continue
         if msg_type == "telemetry":
-            check_chunk(payload, accepted_starts, recordings, report, fail)
+            check_chunk(payload, accepted, recordings, report, fail)
             continue
         if msg_type == "status":
             if payload.revocation_version is not None:
@@ -118,7 +116,7 @@ def check_chunk(chunk: Telemetry, accepted: set[str], recordings: dict, report: 
     rec = recordings.get(recording_id)
     if rec is None:
         if recording_id not in accepted:
-            fail(f"recording {recording_id} has no accepted ecg_start before it")
+            fail(f"recording {recording_id} has no accepted ack of its ecg_start before it")
         if chunk.seq != 0 or chunk.first_sample != 0:
             report.warnings.append(f"recording {recording_id} starts at seq {chunk.seq} (the capture began late?)")
         rec = recordings[recording_id] = Recording(chunk.seq - 1, chunk.first_sample, chunk.fs_hz)
