@@ -21,7 +21,7 @@ def encode(document: dict) -> bytes:
     return json.dumps(document).encode()
 
 
-@pytest.mark.parametrize("name", ["revocation-list-v1", "status-v1"])
+@pytest.mark.parametrize("name", ["revocation-list-v1", "status-v1", "command-v1"])
 def test_the_shipped_schemas_match_shared_contracts(name):
     shipped = Path(revocations.__file__).parent / "schemas" / f"{name}.schema.json"
     assert shipped.read_text() == (REPO / "shared" / "contracts" / f"{name}.schema.json").read_text(), (
