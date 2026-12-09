@@ -18,7 +18,7 @@ A unit test (`tests/unit/test_contracts.py`) fails while a file differs from its
 | `command-ack-v1.schema.json` | `mm/fixed/{wearable}/command_ack` | Wearable | Iteration 5 |
 | `telemetry-v1.schema.json` | `mm/fixed/{wearable}/telemetry` | Wearable, during an on-demand recording | Iteration 5, D-6, D-7 |
 
-The on-demand ECG contracts (the last three) are not in ingest-v1 yet: the cloud ingests them once Iteration 5's cloud slice is built.
+command-ack-v1 and telemetry-v1 are ingested (ingest-v1 `msg_type` `command_ack` and `telemetry`); command-v1 is only sent, by the cloud's API through EMQX's REST API, and the EMQX rule keeps it out of ingestion.
 
 Rules shared by every payload:
 - Unknown fields are refused. A change is a new version, with a new `v` and a new file.

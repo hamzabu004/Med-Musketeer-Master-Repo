@@ -12,7 +12,7 @@ from fastapi import Depends, FastAPI, HTTPException, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app import accounts, broker, care, directory, gateways, ingest, organisation, registry
+from app import accounts, broker, care, directory, gateways, ingest, organisation, recordings, registry
 from app.emqx_api import EmqxApi
 from app.auth import Principal, get_principal
 from app.health import check_database, check_http, run_checks
@@ -68,12 +68,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                            settings.emqx_api_secret.get_secret_value())
         else:
             log.warning("EMQX's API is not configured: the revocation list is not published")
+        app.state.emqx = emqx
         app.state.revocation = RevocationSync(app.state.engine, emqx, poll_s=settings.revocation_poll_s,
                                               republish_s=settings.revocation_republish_s)
         reconciler = asyncio.create_task(app.state.revocation.run()) if emqx else None
+        sweeper = asyncio.create_task(recordings.RecordingSweeper(app.state.engine).run())
         try:
             yield
         finally:
+            sweeper.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await sweeper
             if reconciler:
                 reconciler.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
@@ -88,6 +93,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(organisation.router)
     app.include_router(gateways.router)
     app.include_router(care.router)
+    app.include_router(recordings.router)
     app.include_router(directory.router)
     app.include_router(broker.router)
     app.include_router(ingest.router)

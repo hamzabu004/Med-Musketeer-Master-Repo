@@ -8,7 +8,8 @@ import httpx
 import pytest
 
 from app.adapter import Adapter, AdapterSettings, Invalid, Skip, to_ingest
-from tests.messages import alert_payload, ids_payload, status_payload
+from tests.messages import (alert_payload, command_ack_payload, ecg_start, ids_payload, status_payload,
+                            telemetry_payload)
 
 GATEWAY = str(uuid.uuid4())
 WEARABLE = str(uuid.uuid4())
@@ -46,7 +47,7 @@ def test_gateway_messages_and_broker_events_are_the_gateways_own():
         assert (body["device_id"], body["msg_type"], body["payload"]) == (GATEWAY, "status", {"v": 1, "state": state})
 
 
-@pytest.mark.parametrize("kind", ["telemetry", "result", "command_ack"])
+@pytest.mark.parametrize("kind", ["result", "backlog"])
 def test_wearable_topics_without_ingestion_are_skipped(kind):
     with pytest.raises(Skip):
         to_ingest(f"ingest/{GATEWAY}/mm/fixed/{WEARABLE}/{kind}", republished(f"mm/fixed/{WEARABLE}/{kind}", {}), NOW)
@@ -116,7 +117,25 @@ def test_a_rejected_message_is_dropped_not_retried():
 def test_invalid_and_skipped_messages_never_reach_the_api():
     adapter, posted = adapter_with([])
     invalid = mqtt_message(ALERT_TOPIC, republished(f"mm/fixed/{WEARABLE}/alert", alert_payload(v=2)))
-    skipped = mqtt_message(f"ingest/{GATEWAY}/mm/fixed/{WEARABLE}/telemetry", republished("t", {}))
+    skipped = mqtt_message(f"ingest/{GATEWAY}/mm/fixed/{WEARABLE}/result", republished("t", {}))
     assert (adapter.handle(invalid), adapter.handle(skipped)) == ("invalid", "skipped")
     assert adapter.handle(SimpleNamespace(topic=ALERT_TOPIC, payload=b"[]", mid=1, qos=1)) == "invalid"
     assert posted == []
+
+
+def test_telemetry_and_acks_are_ingested_iteration_5():
+    recording = uuid.uuid4()
+    chunk = to_ingest(f"ingest/{GATEWAY}/mm/fixed/{WEARABLE}/telemetry",
+                      republished(f"mm/fixed/{WEARABLE}/telemetry", telemetry_payload(recording)), NOW)
+    ack = to_ingest(f"ingest/{GATEWAY}/mm/fixed/{WEARABLE}/command_ack",
+                    republished(f"mm/fixed/{WEARABLE}/command_ack", command_ack_payload(recording)), NOW)
+    assert (chunk["msg_type"], ack["msg_type"]) == ("telemetry", "command_ack")
+    assert chunk["device_id"] == ack["device_id"] == WEARABLE
+
+
+def test_a_command_is_never_ingested():
+    """The cloud's own commands match the rule's topic filter; the EMQX rule excludes them, and the
+    adapter would refuse one anyway (a wearable does not send `command`)."""
+    with pytest.raises(Invalid, match="does not send command"):
+        to_ingest(f"ingest/{GATEWAY}/mm/fixed/{WEARABLE}/command",
+                  republished(f"mm/fixed/{WEARABLE}/command", ecg_start()), NOW)

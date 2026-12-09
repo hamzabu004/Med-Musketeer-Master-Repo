@@ -11,8 +11,8 @@ CN), so it is the message's `attested_by`; the payload never says who sent it.
   ingest/{gw}/broker/client.connected|disconnected -> the gateway's status-v1, online or offline
 
 The adapter validates each payload against its contract before posting it; the API validates
-again, as ingest-v1 is all it accepts. Topics with no ingestion yet (telemetry, result,
-command_ack, backlog) are logged and skipped.
+again, as ingest-v1 is all it accepts. Topics with no ingestion yet (result, backlog) are logged
+and skipped.
 
 Delivery is at least once, end to end: the adapter keeps a persistent session (clean start off),
 so EMQX holds QoS 1 messages while it is away, and acknowledges a message only once the API has
@@ -42,7 +42,7 @@ from app.contracts import MESSAGES, describe
 log = logging.getLogger(__name__)
 
 TOPIC_FILTER = "ingest/#"
-NOT_INGESTED = {"telemetry", "result", "command_ack", "backlog"}  # allowed by D5, no ingestion yet
+NOT_INGESTED = {"result", "backlog"}  # allowed by D5, no ingestion yet
 BROKER_EVENTS = {"client.connected": "online", "client.disconnected": "offline"}
 SESSION_EXPIRY_S = 24 * 3600
 

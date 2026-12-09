@@ -89,7 +89,9 @@
       "enum": [
         "alert",
         "status",
-        "ids_event"
+        "ids_event",
+        "telemetry",
+        "command_ack"
       ],
       "title": "Msg Type",
       "type": "string"
@@ -104,7 +106,7 @@
       "$ref": "#/$defs/Hops"
     },
     "payload": {
-      "description": "alert-payload-v1 (msg_type alert), status-v1 (status) or ids-event-v1 (ids_event)",
+      "description": "alert-payload-v1 (msg_type alert), status-v1 (status), ids-event-v1 (ids_event), telemetry-v1 (telemetry) or command-ack-v1 (command_ack)",
       "anyOf": [
         {
           "$ref": "alert-payload-v1.schema.json"
@@ -114,6 +116,12 @@
         },
         {
           "$ref": "ids-event-v1.schema.json"
+        },
+        {
+          "$ref": "telemetry-v1.schema.json"
+        },
+        {
+          "$ref": "command-ack-v1.schema.json"
         }
       ]
     }

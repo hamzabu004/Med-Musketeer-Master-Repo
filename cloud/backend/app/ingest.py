@@ -24,6 +24,16 @@ newest row adds nothing, so the newest row's time is when the current state bega
 A gateway's own status may carry the revocation list version it enforces (D16); it is stored on
 the gateway, so the system admin sees which gateways are behind.
 
+On-demand ECG (Iteration 5, app.recordings): a wearable's command-ack-v1 moves its command from
+sent to acked or rejected; an ack for another device's command is refused. Each telemetry-v1 chunk
+must belong to an ecg_start of this wearable that was not rejected or expired, while the wearable is
+still issued to that recording's patient. The first chunk also counts as the ack and creates the
+recording segment (fs_hz, lead, counts_per_mv, sensor) in the current session; a chunk is stored at
+recording_start + first_sample / fs_hz, once (a redelivery is a duplicate). A chunk past the
+duration (plus 5 s), with another fs_hz, or after the recording ended is refused. The final chunk
+ends the recording with its end_reason. A wearable going offline ends its open recording
+(wearable_offline). Chunks have no msg_id: (recording, seq) identifies them.
+
 Answers: 200 {"result": "stored" | "duplicate"}, or 422 {"rejected": reason} for a message that
 will never be accepted as it is (the adapter drops it). Every rejection is logged with its reason.
 """
@@ -40,7 +50,7 @@ from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.contracts import AlertPayload, IdsEventPayload, Ingest, StatusPayload, describe
+from app.contracts import AlertPayload, CommandAck, IdsEventPayload, Ingest, StatusPayload, Telemetry, describe
 from app.db import Conn, one
 
 log = logging.getLogger(__name__)
@@ -48,6 +58,7 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/internal", include_in_schema=False)
 
 MAX_CLOCK_SKEW = timedelta(minutes=5)  # how far a device's timestamp may lead the broker's
+DURATION_SLACK_S = 5  # a chunk may start this far past a recording's duration_s
 ALERTS_CHANNEL = "mm_alerts"  # NOTIFY channel for new alerts (Iteration 6 alert push)
 
 
@@ -122,6 +133,10 @@ async def store(conn: AsyncConnection, m: Ingest) -> dict:
         if m.message.revocation_version is not None:
             raise Rejected("revocation_version is reported by a gateway for itself, not for a wearable")
         return await wearable_status(conn, m, m.message, device["last_seen"])
+    if isinstance(m.message, CommandAck):
+        return await command_ack(conn, m, m.message)
+    if isinstance(m.message, Telemetry):
+        return await telemetry(conn, m, m.message)
     return await alert(conn, m, m.message)
 
 
@@ -163,6 +178,15 @@ async def wearable_status(conn: AsyncConnection, m: Ingest, p: StatusPayload, la
         await conn.execute(text("""
             UPDATE devices SET current_mode = 'unknown', current_gateway_id = NULL WHERE device_id = :d
         """), {"d": m.device_id})
+        # Its open recording cannot go on: a sent one never started, a streaming one ends here.
+        await conn.execute(text("""
+            UPDATE commands SET status = 'expired', reason = 'wearable_offline'
+            WHERE device_id = :d AND type = 'ecg_start' AND status = 'sent' AND ended_at IS NULL
+        """), {"d": m.device_id})
+        await conn.execute(text("""
+            UPDATE commands SET ended_at = :t, end_reason = 'wearable_offline'
+            WHERE device_id = :d AND type = 'ecg_start' AND status = 'acked' AND ended_at IS NULL
+        """), {"d": m.device_id, "t": m.received_at})
     await log_connectivity(conn, m, p)
     return {"result": "stored", "state": p.state, "reason": p.reason}
 
@@ -268,3 +292,85 @@ async def ids_event(conn: AsyncConnection, m: Ingest, p: IdsEventPayload) -> dic
     """), {"e": p.msg_id, "ts": p.ts, "g": m.attested_by, "d": p.device_id, "mode": p.mode, "cls": p.predicted_class,
            "outcome": p.outcome, "action": p.action, "result": p.action_result})
     return {"result": "stored", "msg_id": str(p.msg_id), "event_id": str(p.msg_id)}
+
+
+# --- on-demand ECG (Iteration 5) -----------------------------------------------------------------
+
+async def command_ack(conn: AsyncConnection, m: Ingest, p: CommandAck) -> dict:
+    command = await one(conn, "SELECT device_id, status FROM commands WHERE command_id = :c FOR UPDATE",
+                        c=p.command_id)
+    if command is None or command["device_id"] != m.device_id:
+        raise Rejected("the ack names no command of this wearable")
+    await on_fixed_path(conn, m)
+    if command["status"] != "sent":  # a redelivery, or late: the first answer (or a chunk) counted
+        return {"result": "duplicate", "command_id": str(p.command_id), "status": command["status"]}
+    await conn.execute(text("""
+        UPDATE commands SET status = :s, acked_at = :t, reason = :r WHERE command_id = :c
+    """), {"s": "acked" if p.status == "accepted" else "rejected", "t": m.received_at, "r": p.reason,
+           "c": p.command_id})
+    return {"result": "stored", "command_id": str(p.command_id), "status": p.status}
+
+
+async def telemetry(conn: AsyncConnection, m: Ingest, p: Telemetry) -> dict:
+    if p.recording_start > m.received_at + MAX_CLOCK_SKEW:
+        raise Rejected("recording_start is in the future")
+    recording = await one(conn, """
+        SELECT device_id, type, status, patient_id, ended_at, (params->>'duration_s')::int AS duration_s
+        FROM commands WHERE command_id = :r FOR UPDATE
+    """, r=p.recording_id)
+    if recording is None or recording["type"] != "ecg_start" or recording["device_id"] != m.device_id:
+        raise Rejected("the chunk belongs to no recording of this wearable")
+    if recording["status"] in ("rejected", "expired"):
+        raise Rejected(f"the recording was {recording['status']}")
+    issued = await one(conn, """
+        SELECT p.org_id FROM device_assignments a
+        JOIN patients p ON p.patient_id = a.patient_id
+        JOIN device_grants g ON g.device_id = a.device_id AND g.revoked_at IS NULL AND g.org_id = p.org_id
+        WHERE a.device_id = :d AND a.unassigned_at IS NULL AND a.patient_id = :p
+        FOR SHARE OF a, g
+    """, d=m.device_id, p=recording["patient_id"])
+    if issued is None:
+        raise Rejected("the wearable is no longer issued to the recording's patient")
+    if p.first_sample / p.fs_hz > recording["duration_s"] + DURATION_SLACK_S:
+        raise Rejected("the chunk starts past the recording's duration")
+
+    segment = await one(conn, """
+        SELECT segment_id, fs_hz FROM ecg_segments WHERE command_id = :r AND kind = 'recording' FOR UPDATE
+    """, r=p.recording_id)
+    ts = p.recording_start + timedelta(seconds=p.first_sample / p.fs_hz)
+    if segment is not None and await one(conn, """
+        SELECT 1 FROM ecg_chunks WHERE segment_id = :g AND seq = :seq AND ts = :ts
+    """, g=segment["segment_id"], seq=p.seq, ts=ts):
+        return {"result": "duplicate", "recording_id": str(p.recording_id), "seq": p.seq}
+    if recording["ended_at"] is not None:
+        raise Rejected("the recording has ended")
+    if segment is None:
+        session_id = await current_session(conn, m.device_id, recording["patient_id"], issued["org_id"], "fixed")
+        segment_id = await conn.scalar(text("""
+            INSERT INTO ecg_segments (session_id, patient_id, device_id, kind, command_id, fs_hz, lead, counts_per_mv,
+                                      sensor, started_at, ended_at)
+            VALUES (:s, :p, :d, 'recording', :r, :fs, :lead, :cpm, :sensor, :start, :start) RETURNING segment_id
+        """), {"s": session_id, "p": recording["patient_id"], "d": m.device_id, "r": p.recording_id, "fs": p.fs_hz,
+               "lead": p.lead, "cpm": p.counts_per_mv, "sensor": p.sensor, "start": p.recording_start})
+        segment = {"fs_hz": p.fs_hz, "segment_id": segment_id}
+    elif segment["fs_hz"] != p.fs_hz:
+        raise Rejected(f"fs_hz changed from {segment['fs_hz']} to {p.fs_hz}")
+
+    end = ts + timedelta(seconds=p.n_samples / p.fs_hz)
+    await conn.execute(text("""
+        INSERT INTO ecg_chunks (segment_id, seq, ts, n_samples, samples, attested_by, auth_method)
+        VALUES (:g, :seq, :ts, :n, :b, :by, :method)
+    """), {"g": segment["segment_id"], "seq": p.seq, "ts": ts, "n": p.n_samples, "b": p.decoded(),
+           "by": m.attested_by, "method": m.auth_method})
+    await conn.execute(text("UPDATE ecg_segments SET ended_at = greatest(ended_at, :end) WHERE segment_id = :g"),
+                       {"end": end, "g": segment["segment_id"]})
+    # The first chunk is also the ack, if the ack itself has not arrived (yet).
+    await conn.execute(text("""
+        UPDATE commands SET status = 'acked', acked_at = coalesce(acked_at, :t), last_chunk_at = :t,
+               ended_at = CASE WHEN :final THEN :t ELSE ended_at END,
+               end_reason = CASE WHEN :final THEN :why ELSE end_reason END
+        WHERE command_id = :r
+    """), {"t": m.received_at, "final": p.final, "why": p.end_reason, "r": p.recording_id})
+    await on_fixed_path(conn, m)
+    return {"result": "stored", "recording_id": str(p.recording_id), "seq": p.seq,
+            "segment_id": str(segment["segment_id"]), "final": p.final}

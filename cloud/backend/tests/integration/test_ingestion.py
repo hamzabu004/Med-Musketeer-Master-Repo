@@ -13,7 +13,7 @@ import httpx
 import pytest
 
 from tests.integration.stack import API, compose, evidence, gateway, machine_token, register, register_user, zitadel_admin
-from tests.messages import alert_payload, ids_payload, status_payload
+from tests.messages import alert_payload, command_ack_payload, ecg_start, ids_payload, status_payload, telemetry_payload
 
 pytestmark = pytest.mark.integration
 
@@ -64,7 +64,7 @@ def ward(stack, stack_ca):
     sql(stack, f"""INSERT INTO device_assignments (device_id, patient_id, issued_by)
                    VALUES ('{issued["wearable"].device_id}', '{patient}', '{actor}')""")
     yield {"gateway": issued["gateway"], "wearable": issued["wearable"].device_id, "spare": issued["spare"].device_id,
-           "patient": patient}
+           "patient": patient, "actor": actor}
     evidence("tc_c20_c26_ingestion.json", json.dumps(RECORD, indent=2))
 
 
@@ -170,3 +170,67 @@ def test_messages_wait_in_the_broker_while_the_adapter_is_down(stack, stack_ca, 
     RECORD["adapter_restart"] = {"before": before, "after": alerts_of(stack, wearable)}
     # Healthy again before the other stack tests look at the services.
     assert eventually(lambda: '"healthy"' in compose(stack, "ps", "--format", "json", "adapter").stdout, 60)
+
+
+# --- TC-C41: on-demand ECG through the real EMQX (Iteration 5) ---------------------------------
+
+def emqx_publish(stack, topic: str, payload: str) -> None:
+    """The API's own EmqxApi.publish, run in the api container with its EMQX API key (as the
+    recording endpoints call it)."""
+    script = (
+        "import asyncio, httpx, sys\n"
+        "from app.settings import Settings\n"
+        "from app.emqx_api import EmqxApi\n"
+        "async def main():\n"
+        "    s = Settings()\n"
+        "    async with httpx.AsyncClient(timeout=10) as http:\n"
+        "        api = EmqxApi(http, s.emqx_api_url, s.emqx_api_key, s.emqx_api_secret.get_secret_value())\n"
+        "        await api.publish(sys.argv[1], sys.argv[2], expiry_s=15)\n"
+        "asyncio.run(main())\n")
+    compose(stack, "exec", "-T", "api", "python", "-c", script, topic, payload)
+
+
+def test_tc_c41_a_command_reaches_the_gateway_and_is_not_ingested_back(stack, stack_ca, ward):
+    wearable = ward["wearable"]
+    topic = f"mm/fixed/{wearable}/command"
+    client = gateway(stack_ca, ward["gateway"])
+    assert client.connect() == "Success"
+    try:
+        assert client.subscribe(topic) == "Granted QoS 1"
+        command = ecg_start(30)
+        emqx_publish(stack, topic, json.dumps(command))
+        [received] = client.wait_for(1, timeout_s=10, where=lambda m: m.topic == topic)
+        assert json.loads(received.payload) == command and not received.retain
+        expiry = getattr(received.properties, "MessageExpiryInterval", None)
+        assert expiry is not None and 0 < expiry <= 15
+        # A gateway may receive commands, never send them (D5).
+        assert client.publish(topic, json.dumps(ecg_start())) == "Not authorized"
+    finally:
+        client.close()
+    time.sleep(2)
+    adapter_log = compose(stack, "logs", "--no-color", "adapter").stdout
+    api_log = compose(stack, "logs", "--no-color", "api").stdout
+    assert f"/{wearable}/command" not in adapter_log, "the rule fed the cloud's own command into ingestion"
+    assert "msg_type=command " not in api_log
+    RECORD["tc_c41_command"] = {"delivered": True, "message_expiry_s": expiry, "gateway_publish": "Not authorized",
+                                "ingested_back": False}
+
+
+def test_tc_c41_a_wearables_ack_and_chunks_are_stored_through_the_stack(stack, stack_ca, ward):
+    wearable = ward["wearable"]
+    recording = scalar(stack, f"""
+        INSERT INTO commands (device_id, issued_by, type, path, patient_id, params, expires_at)
+        VALUES ('{wearable}', '{ward["actor"]}', 'ecg_start', 'fixed', '{ward["patient"]}', '{{"duration_s": 30}}',
+                now() + interval '1 minute')
+        RETURNING command_id""")
+    results = publish(stack_ca, ward,
+                      (f"mm/fixed/{wearable}/command_ack", command_ack_payload(recording)),
+                      *[(f"mm/fixed/{wearable}/telemetry", telemetry_payload(recording, seq)) for seq in range(2)])
+    assert set(results) <= ACCEPTED
+    stored = eventually(lambda: scalar(stack, f"""
+        SELECT count(*) FROM ecg_chunks k JOIN ecg_segments g USING (segment_id) WHERE g.command_id = '{recording}'
+    """) == "2")
+    assert stored, compose(stack, "logs", "--no-color", "api").stdout[-3000:]
+    assert scalar(stack, f"SELECT status FROM commands WHERE command_id = '{recording}'") == "acked"
+    sql(stack, f"UPDATE commands SET ended_at = now(), end_reason = 'stop_command' WHERE command_id = '{recording}'")
+    RECORD["tc_c41_telemetry"] = {"ack": "acked", "chunks_stored": 2}

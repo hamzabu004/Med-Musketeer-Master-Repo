@@ -99,7 +99,8 @@ authorization {
 ## republished to ingest/{username}/{original topic}, which only the adapter may read, as JSON
 ## with the original payload and the broker's receive time (ms since the epoch).
 rule_engine.rules.mm_ingest {
-  sql = "SELECT id, username, clientid, topic, qos, payload, publish_received_at FROM \"mm/fixed/#\", \"mm/gateway/#\""
+  # The cloud's own commands (mm/fixed/{w}/command, published through the REST API) are not ingested.
+  sql = "SELECT id, username, clientid, topic, qos, payload, publish_received_at FROM \"mm/fixed/#\", \"mm/gateway/#\" WHERE NOT (topic =~ 'mm/fixed/+/command')"
   actions = [{
     function = republish
     args {

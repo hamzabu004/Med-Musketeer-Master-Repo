@@ -75,8 +75,13 @@ MATRIX = [
     ("POST", "/alerts/{a.alert}/acknowledge", {DR}, None),
     ("GET", "/patients/{a.patient_id}/segments", {DR, PT}, None),
     ("GET", "/segments/{a.segment}", {DR, PT}, None),
+    # on-demand ECG (Iteration 5, D-10): the patient's doctor starts and stops; doctor and patient watch
+    ("POST", "/patients/{a.rec_patient_id}/recordings", {DR}, {"duration_s": 30}),
+    ("GET", "/patients/{a.patient_id}/recordings", {DR, PT}, None),
+    ("GET", "/recordings/{a.recording}", {DR, PT}, None),
+    ("POST", "/recordings/{a.recording}/stop", {DR}, None),
 ]
-# D9 rows without an endpoint yet: on-demand ECG (gap: start/stop design), attack tests (Iteration 5).
+# D9 rows without an endpoint yet: attack tests (Iteration 7).
 
 
 def fill(template, world: World):

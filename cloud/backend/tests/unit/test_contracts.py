@@ -22,7 +22,8 @@ def test_the_shared_schema_files_match_the_models():
 def test_ingest_v1_refers_to_each_payload_schema():
     payload = contracts.schemas()["ingest-v1"]["properties"]["payload"]
     assert [ref["$ref"] for ref in payload["anyOf"]] == [
-        "alert-payload-v1.schema.json", "status-v1.schema.json", "ids-event-v1.schema.json"]
+        "alert-payload-v1.schema.json", "status-v1.schema.json", "ids-event-v1.schema.json",
+        "telemetry-v1.schema.json", "command-ack-v1.schema.json"]
 
 
 def test_valid_payloads_parse():
@@ -177,3 +178,14 @@ TELEMETRY_FAULTS = {
 def test_tc_c36_malformed_telemetry_is_refused(fault):
     with pytest.raises(ValidationError):
         Telemetry.model_validate({**telemetry_payload(uuid.uuid4()), **TELEMETRY_FAULTS[fault]})
+
+
+def test_tc_c36_a_wearable_sends_telemetry_and_acks_through_ingest():
+    wearable, gateway, recording = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    chunk = Ingest.model_validate(ingest(wearable, gateway, "telemetry", telemetry_payload(recording)))
+    assert isinstance(chunk.message, Telemetry)
+    ack = Ingest.model_validate(ingest(wearable, gateway, "command_ack", command_ack_payload(recording)))
+    assert isinstance(ack.message, CommandAck)
+    with pytest.raises(ValidationError, match="a fixed_gateway does not send telemetry"):
+        Ingest.model_validate(ingest(gateway, gateway, "telemetry", telemetry_payload(recording),
+                                     device_type="fixed_gateway"))

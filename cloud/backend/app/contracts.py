@@ -225,7 +225,7 @@ class Telemetry(Contract):
 
 # What each kind of device may send, and the payload contract of each message type.
 MESSAGES: dict[str, dict[str, type[Contract]]] = {
-    "wearable": {"alert": AlertPayload, "status": StatusPayload},
+    "wearable": {"alert": AlertPayload, "status": StatusPayload, "telemetry": Telemetry, "command_ack": CommandAck},
     "fixed_gateway": {"status": StatusPayload, "ids_event": IdsEventPayload},
 }
 
@@ -247,7 +247,7 @@ class Ingest(Contract):
     attested_by: UUID | None = Field(description="The gateway the broker says published it (D1); null on the mobile path")
     authenticated: bool
     auth_metadata: dict[str, Any] = Field(default_factory=dict, description="Benchmark and debugging only")
-    msg_type: Literal["alert", "status", "ids_event"]
+    msg_type: Literal["alert", "status", "ids_event", "telemetry", "command_ack"]
     received_at: AwareDatetime = Field(description="When the cloud received it (the broker's time on the fixed path)")
     hops: Hops
     payload: dict[str, Any] = Field(description="One of the payload contracts, by msg_type")
@@ -279,9 +279,10 @@ def describe(error: ValidationError) -> str:
 
 # --- the shared schema files -------------------------------------------------------------------
 
-PAYLOADS = {"alert-payload-v1": AlertPayload, "status-v1": StatusPayload, "ids-event-v1": IdsEventPayload}
-# Not ingested yet (Iteration 5, Slice 5): published as schemas for the firmware and gateway.
-ON_DEMAND = {"command-v1": Command, "command-ack-v1": CommandAck, "telemetry-v1": Telemetry}
+PAYLOADS = {"alert-payload-v1": AlertPayload, "status-v1": StatusPayload, "ids-event-v1": IdsEventPayload,
+            "telemetry-v1": Telemetry, "command-ack-v1": CommandAck}
+# What the cloud sends, not ingests.
+ON_DEMAND = {"command-v1": Command}
 
 
 def schemas() -> dict[str, dict]:
@@ -289,7 +290,8 @@ def schemas() -> dict[str, dict]:
              for name, model in {**PAYLOADS, "ingest-v1": Ingest, "revocation-list-v1": RevocationList,
                                  **ON_DEMAND}.items()}
     files["ingest-v1"]["properties"]["payload"] = {
-        "description": "alert-payload-v1 (msg_type alert), status-v1 (status) or ids-event-v1 (ids_event)",
+        "description": "alert-payload-v1 (msg_type alert), status-v1 (status), ids-event-v1 (ids_event), "
+                       "telemetry-v1 (telemetry) or command-ack-v1 (command_ack)",
         "anyOf": [{"$ref": f"{name}.schema.json"} for name in PAYLOADS],
     }
     return {name: {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": f"{name}.schema.json", **schema}

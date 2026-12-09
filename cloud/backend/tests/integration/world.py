@@ -2,7 +2,10 @@
 
 Two organisations, A and B, each with an org admin, two doctors and their patients, wearables
 issued and granted, a gateway the first wearable is connected through, a monitoring session with an
-ECG segment, chunk, classification and alert (through the gateway), and a recorded disorder. Organisation A also has the spare rows the matrix's write endpoints act on.
+ECG segment, chunk, classification and alert (through the gateway), and a recorded disorder. Each
+also has an open on-demand recording of `patient` (Iteration 5), and the doctor has a second patient,
+`rec_patient`, whose wearable is online and free for a new recording. Organisation A also has the
+spare rows the matrix's write endpoints act on.
 """
 import uuid
 from dataclasses import dataclass, field
@@ -32,6 +35,8 @@ class Org:
     alert: uuid.UUID
     other_segment: uuid.UUID
     other_alert: uuid.UUID
+    recording: uuid.UUID  # open (streaming) recording of `patient`, with one chunk
+    rec_patient_id: uuid.UUID  # the doctor's second patient: wearable online, no open recording
     secrets: set[str] = field(default_factory=set)  # values that identify patients and doctors
 
 
@@ -52,9 +57,10 @@ def make_device(db, device_type: str, org_id, granted_by, status: str = "active"
     return device_id
 
 
-def make_patient(db, org_id, admin_id, doctor_id, wearable, gateway, user_id=None) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID, str]:
-    """A patient with a doctor, an issued wearable, a session, one alert segment; returns
-    (patient_id, segment_id, alert_id, pseudonym)."""
+def make_patient(db, org_id, admin_id, doctor_id, wearable, gateway, user_id=None,
+                 with_alert: bool = True) -> tuple[uuid.UUID, uuid.UUID | None, uuid.UUID | None, str]:
+    """A patient with a doctor, an issued wearable, a session, and (with_alert) one alert segment;
+    returns (patient_id, segment_id, alert_id, pseudonym)."""
     pseudonym = f"P-{uuid.uuid4().hex[:8]}"
     patient_id = insert(db, "INSERT INTO patients (user_id, org_id, pseudonym) VALUES (:u, :o, :p) RETURNING patient_id",
                         u=user_id, o=org_id, p=pseudonym)
@@ -66,6 +72,8 @@ def make_patient(db, org_id, admin_id, doctor_id, wearable, gateway, user_id=Non
            p=patient_id, d=f"disorder-{pseudonym}", by=admin_id)
     session = insert(db, """INSERT INTO monitoring_sessions (device_id, patient_id, org_id, path)
                             VALUES (:d, :p, :o, 'fixed') RETURNING session_id""", d=wearable, p=patient_id, o=org_id)
+    if not with_alert:
+        return patient_id, None, None, pseudonym
     segment = insert(db, """INSERT INTO ecg_segments (session_id, patient_id, device_id, kind, fs_hz, started_at)
                             VALUES (:s, :p, :d, 'alert', 360, now()) RETURNING segment_id""",
                      s=session, p=patient_id, d=wearable)
@@ -80,6 +88,25 @@ def make_patient(db, org_id, admin_id, doctor_id, wearable, gateway, user_id=Non
     return patient_id, segment, alert, pseudonym
 
 
+def make_recording(db, doctor_id, patient_id, wearable) -> uuid.UUID:
+    """An ecg_start the wearable acked, streaming, with its segment and one chunk."""
+    recording = insert(db, """
+        INSERT INTO commands (device_id, issued_by, type, path, patient_id, params, status, acked_at, expires_at,
+                              last_chunk_at)
+        VALUES (:d, :u, 'ecg_start', 'fixed', :p, '{"duration_s": 60}', 'acked', now(), now() + interval '15 s', now())
+        RETURNING command_id""", d=wearable, u=doctor_id, p=patient_id)
+    session = insert(db, "SELECT session_id FROM monitoring_sessions WHERE device_id = :d AND ended_at IS NULL",
+                     d=wearable)
+    segment = insert(db, """
+        INSERT INTO ecg_segments (session_id, patient_id, device_id, kind, command_id, fs_hz, lead, counts_per_mv,
+                                  sensor, started_at, ended_at)
+        VALUES (:s, :p, :d, 'recording', :c, 500, 'II', 200, 'ADS1292', now(), now() + interval '1 s')
+        RETURNING segment_id""", s=session, p=patient_id, d=wearable, c=recording)
+    insert(db, """INSERT INTO ecg_chunks (segment_id, seq, ts, n_samples, samples, auth_method)
+                  VALUES (:g, 0, now(), 2, '\\x01000200'::bytea, 'x509_mtls') RETURNING 1""", g=segment)
+    return recording
+
+
 def make_org(db, system_admin_id, name: str) -> Org:
     org_id = insert(db, """INSERT INTO organisations (name, kind, zitadel_org_id, registered_by)
                            VALUES (:n, 'public', :z, :by) RETURNING org_id""",
@@ -88,18 +115,24 @@ def make_org(db, system_admin_id, name: str) -> Org:
                                                  for role in ("org_admin", "doctor", "doctor", "patient"))
     wearable = make_device(db, "wearable", org_id, system_admin_id)
     other_wearable = make_device(db, "wearable", org_id, system_admin_id)
+    rec_wearable = make_device(db, "wearable", org_id, system_admin_id)
     gateway = make_device(db, "fixed_gateway", org_id, system_admin_id)
-    for device in (gateway, wearable):
+    for device in (gateway, wearable, rec_wearable):
         insert(db, """INSERT INTO connectivity_events (device_id, gateway_id, state, at)
                       VALUES (:d, :g, 'online', now()) RETURNING 1""", d=device, g=gateway)
-    db.execute(text("UPDATE devices SET current_mode = 'fixed', current_gateway_id = :g, last_seen = now() WHERE device_id = :d"),
-               {"g": gateway, "d": wearable})
+    for device in (wearable, rec_wearable):
+        db.execute(text("""UPDATE devices SET current_mode = 'fixed', current_gateway_id = :g, last_seen = now()
+                           WHERE device_id = :d"""), {"g": gateway, "d": device})
     patient_id, segment, alert, pseudonym = make_patient(db, org_id, admin, doctor, wearable, gateway, patient_user)
     other_patient_id, other_segment, other_alert, other_pseudonym = make_patient(
         db, org_id, admin, other_doctor, other_wearable, gateway)
+    rec_patient_id, _, _, rec_pseudonym = make_patient(db, org_id, admin, doctor, rec_wearable, gateway,
+                                                with_alert=False)
+    recording = make_recording(db, doctor, patient_id, wearable)
     secrets = {str(value) for value in (doctor, other_doctor, patient_user, patient_id, other_patient_id,
                                         segment, alert, other_segment, other_alert)}
     secrets |= {pseudonym, other_pseudonym, f"disorder-{pseudonym}", f"disorder-{other_pseudonym}"}
+    secrets |= {str(recording), str(rec_patient_id), rec_pseudonym, f"disorder-{rec_pseudonym}"}
     return Org(
         org_id=org_id,
         admin=Principal(admin, "org_admin", org_id),
@@ -109,7 +142,7 @@ def make_org(db, system_admin_id, name: str) -> Org:
         patient_id=patient_id, other_patient_id=other_patient_id,
         wearable=wearable, other_wearable=other_wearable, gateway=gateway,
         segment=segment, alert=alert, other_segment=other_segment, other_alert=other_alert,
-        secrets=secrets,
+        recording=recording, rec_patient_id=rec_patient_id, secrets=secrets,
     )
 
 
