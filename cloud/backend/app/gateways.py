@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.auth import OrgAdmin
-from app.db import Conn, many, not_found, one
+from app.db import Conn, Window, many, not_found, one
 
 router = APIRouter(tags=["gateways"])
 
@@ -137,25 +137,25 @@ async def gateway_detail(gateway_id: UUID, admin: OrgAdmin, conn: Conn):
 
 
 @router.get("/gateways/{gateway_id}/connectivity", response_model=list[ConnectivityEvent])
-async def gateway_connectivity(gateway_id: UUID, admin: OrgAdmin, conn: Conn, limit: int = Query(200, ge=1, le=1000)):
+async def gateway_connectivity(gateway_id: UUID, admin: OrgAdmin, conn: Conn, window: Window, limit: int = Query(200, ge=1, le=1000)):
     """The gateway's connections and its wearables' presence through it, newest first. Rows of
     wearables not granted to the organisation are left out."""
     await gateway_in_scope(conn, admin, gateway_id)
     return await many(conn, f"""
         SELECT e.event_id, e.at, e.device_id, w.type AS device_type, e.state, e.reason
         FROM connectivity_events e JOIN devices w ON w.device_id = e.device_id
-        WHERE e.gateway_id = :g AND (e.device_id = :g OR {ORG_WEARABLE})
+        WHERE e.gateway_id = :g AND (e.device_id = :g OR {ORG_WEARABLE}){window.where("e.at")}
         ORDER BY e.at DESC, e.event_id LIMIT :n
-    """, g=gateway_id, org=admin.org_id, n=limit)
+    """, g=gateway_id, org=admin.org_id, n=limit, **window.params)
 
 
 @router.get("/gateways/{gateway_id}/alerts", response_model=list[GatewayAlert])
-async def gateway_alerts(gateway_id: UUID, admin: OrgAdmin, conn: Conn, limit: int = Query(200, ge=1, le=1000)):
+async def gateway_alerts(gateway_id: UUID, admin: OrgAdmin, conn: Conn, window: Window, limit: int = Query(200, ge=1, le=1000)):
     """When the organisation's patients' alerts came through the gateway, newest first."""
     await gateway_in_scope(conn, admin, gateway_id)
-    return await many(conn, """
+    return await many(conn, f"""
         SELECT a.created_at AS at, a.device_id, a.patient_id
         FROM alerts a JOIN patients p ON p.patient_id = a.patient_id AND p.org_id = :org
-        WHERE a.gateway_id = :g
+        WHERE a.gateway_id = :g{window.where("a.created_at")}
         ORDER BY a.created_at DESC, a.alert_id LIMIT :n
-    """, g=gateway_id, org=admin.org_id, n=limit)
+    """, g=gateway_id, org=admin.org_id, n=limit, **window.params)

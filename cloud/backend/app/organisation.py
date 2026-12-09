@@ -15,7 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.auth import OrgAdmin, OrgAdminOrDoctor, OrgMember, Principal
-from app.db import Conn, audit, many, not_found, one
+from app.db import Conn, Window, audit, many, not_found, one
 
 router = APIRouter(tags=["organisation"])
 
@@ -192,9 +192,9 @@ async def organisation_devices(principal: OrgAdminOrDoctor, conn: Conn):
 
 
 @router.get("/audit", response_model=list[AuditEvent])
-async def organisation_audit(admin: OrgAdmin, conn: Conn, limit: int = Query(200, ge=1, le=1000)):
-    return await many(conn, "SELECT * FROM audit_log WHERE org_id = :o ORDER BY at DESC, event_id LIMIT :n",
-                      o=admin.org_id, n=limit)
+async def organisation_audit(admin: OrgAdmin, conn: Conn, window: Window, limit: int = Query(200, ge=1, le=1000)):
+    return await many(conn, f"SELECT * FROM audit_log WHERE org_id = :o{window.where('at')} ORDER BY at DESC, event_id LIMIT :n",
+                      o=admin.org_id, n=limit, **window.params)
 
 
 # --- patients ----------------------------------------------------------------------------------

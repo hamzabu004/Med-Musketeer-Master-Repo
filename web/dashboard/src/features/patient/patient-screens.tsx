@@ -7,6 +7,7 @@ import { useData } from "@/auth/session";
 import { Card } from "@/components/ui/card";
 import { SectionTitle } from "@/components/ui/metric";
 import { Loaded } from "@/components/ui/page-state";
+import { DateRangePicker, DEFAULT_RANGE, rangeQuery, TruncatedNote, useDateRange } from "@/components/ui/date-range";
 import { PageIntro } from "@/components/ui/page-intro";
 import { labelize } from "@/lib/labels";
 import { loadPeople, personName } from "@/lib/people";
@@ -38,7 +39,7 @@ export function PatientDashboard() {
     return { organisation, people };
   }, []);
   // Only the alerts are polled; the organisation and names are read once.
-  const latest = useResource(() => data.care.alerts({ limit: 5 }), []);
+  const latest = useResource(() => data.care.alerts({ limit: 5, ...rangeQuery(DEFAULT_RANGE) }), []);
   usePolling(latest.reload, ALERT_POLL_MS);
 
   return (
@@ -69,7 +70,7 @@ export function PatientDashboard() {
                     alerts={alerts}
                     detailHref={(a) => segmentHref(a.segment_id)}
                     acknowledgedBy={acknowledger(people)}
-                    empty={{ title: "No alerts", description: "Your wearable has not raised any alert." }}
+                    empty={{ title: "No alerts", description: "Your wearable raised no alerts in the last 7 days." }}
                   />
                 )}
               </Loaded>
@@ -84,21 +85,26 @@ export function PatientDashboard() {
 export function PatientAlerts() {
   const { data } = useData();
   const names = useResource(() => loadPeople(data.directory), []);
-  const resource = useResource(() => data.care.alerts({ limit: ALERT_LIMIT }), []);
+  const range = useDateRange();
+  const resource = useResource(() => data.care.alerts({ limit: ALERT_LIMIT, ...range.query }), [range.query], { keep: true });
   usePolling(resource.reload, ALERT_POLL_MS);
   const people = names.status === "ready" ? names.data.people : [];
   return (
     <section className="mx-auto max-w-6xl space-y-5">
       <PageIntro title="Alerts" description="Alerts from your wearable and whether your doctor has reviewed them" />
       <MedicalNotice />
+      <DateRangePicker choice={range.choice} onChange={range.setChoice} />
       <Loaded resource={resource} label="Loading your alerts">
         {(alerts) => (
-          <AlertTable
-            alerts={alerts}
-            detailHref={(a) => segmentHref(a.segment_id)}
-            acknowledgedBy={acknowledger(people)}
-            empty={{ title: "No alerts", description: "Your wearable has not raised any alert." }}
-          />
+          <>
+            <TruncatedNote shown={alerts.length} limit={ALERT_LIMIT} />
+            <AlertTable
+              alerts={alerts}
+              detailHref={(a) => segmentHref(a.segment_id)}
+              acknowledgedBy={acknowledger(people)}
+              empty={{ title: "No alerts", description: `Your wearable raised no alerts ${range.phrase}.` }}
+            />
+          </>
         )}
       </Loaded>
     </section>
@@ -109,12 +115,23 @@ export function PatientRecordings() {
   const { data, session } = useData();
   const patientId = session.patientId;
   // /me names the patient record of a patient's account; without one there is no ECG to show.
-  const resource = useResource(() => (patientId ? data.care.segments(patientId) : Promise.reject(new ApiError(404, "no patient record"))), [patientId]);
+  const range = useDateRange();
+  const resource = useResource(
+    () => (patientId ? data.care.segments(patientId, { limit: ALERT_LIMIT, ...range.query }) : Promise.reject(new ApiError(404, "no patient record"))),
+    [patientId, range.query],
+    { keep: true },
+  );
   return (
     <section className="mx-auto max-w-6xl space-y-5">
-      <PageIntro title="ECG Recordings" description="Your ECG recordings" />
+      <PageIntro title="ECG recordings" description="Your ECG recordings" />
+      <DateRangePicker choice={range.choice} onChange={range.setChoice} />
       <Loaded resource={resource} label="Loading your ECG">
-        {(segments) => <SegmentTable segments={segments} href={(s) => `/patient/ecg/${s.segment_id}`} />}
+        {(segments) => (
+          <>
+            <TruncatedNote shown={segments.length} limit={ALERT_LIMIT} />
+            <SegmentTable segments={segments} href={(s) => `/patient/ecg/${s.segment_id}`} empty={`No ECG recordings ${range.phrase}.`} />
+          </>
+        )}
       </Loaded>
     </section>
   );

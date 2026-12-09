@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import type { AuditEvent, PatientSummary, Person } from "@/api/types";
 import { useData } from "@/auth/session";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RecordId } from "@/components/ui/record-id";
-import { Table, Td, THead, Tr } from "@/components/ui/table";
-import { formatDateTime } from "@/lib/date-time";
+import { byDay, DayRow, Table, Td, THead, Tr } from "@/components/ui/table";
+import { formatTime } from "@/lib/date-time";
 import { formatAuditDetails } from "@/lib/audit";
 import { labelize } from "@/lib/labels";
 import { peopleById, personName } from "@/lib/people";
@@ -47,14 +48,19 @@ export function OrgAuditTable({ events, people, patients, empty }: AuditContext 
     <Table label="Audit log" minWidth={820}>
       <THead columns={["Time", "Action", "Target", "By", "Details"]} />
       <tbody>
-        {events.map((event) => (
-          <Tr key={event.event_id}>
-            <Td className="metric-number whitespace-nowrap">{formatDateTime(event.at)}</Td>
-            <Td className="font-medium">{labelize(event.action)}</Td>
-            <Td>{target(event)}</Td>
-            <Td>{actor(event)}</Td>
-            <Td className="text-xs text-[var(--color-text-muted)]">{formatAuditDetails(event, (key, id) => (key.endsWith("doctor_id") ? name(id) : null)) || "—"}</Td>
-          </Tr>
+        {byDay(events, (e) => e.at).map((group) => (
+          <Fragment key={group.day}>
+            <DayRow at={group.at} count={group.items.length} noun={["change", "changes"]} columns={5} />
+            {group.items.map((event) => (
+              <Tr key={event.event_id}>
+                <Td className="metric-number whitespace-nowrap">{formatTime(event.at)}</Td>
+                <Td className="font-medium">{labelize(event.action)}</Td>
+                <Td>{target(event)}</Td>
+                <Td>{actor(event)}</Td>
+                <Td className="text-xs text-[var(--color-text-muted)]">{formatAuditDetails(event, (key, id) => (key.endsWith("doctor_id") ? name(id) : null)) || "—"}</Td>
+              </Tr>
+            ))}
+          </Fragment>
         ))}
       </tbody>
     </Table>

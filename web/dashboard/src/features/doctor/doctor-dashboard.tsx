@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { Alert, OrgDevice, PatientSummary, Person } from "@/api/types";
 import { useData } from "@/auth/session";
+import { DateRangePicker, useDateRange } from "@/components/ui/date-range";
 import { Metric, SectionTitle } from "@/components/ui/metric";
 import { Notice } from "@/components/ui/notice";
 import { Loaded } from "@/components/ui/page-state";
@@ -23,19 +24,24 @@ const SHOWN = 10;
 export function DoctorDashboard() {
   const { data } = useData();
   const context = useCareContext();
-  const open = useResource(() => data.care.alerts({ unacknowledged: true, limit: ALERT_LIMIT }), []);
+  const range = useDateRange();
+  const open = useResource(() => data.care.alerts({ unacknowledged: true, limit: ALERT_LIMIT, ...range.query }), [range.query]);
   usePolling(open.reload, ALERT_POLL_MS);
   const { acknowledge, isPending, notice } = useAcknowledge(open.reload);
 
   return (
     <section className="mx-auto max-w-7xl space-y-5">
-      <PageIntro title="Dashboard" description="Alerts to review and the state of your patients' wearables" />
+      <PageIntro
+        title="Dashboard"
+        description="Alerts to review and the state of your patients' wearables"
+        actions={<DateRangePicker choice={range.choice} onChange={range.setChoice} />}
+      />
       <Notice notice={notice} />
       <Loaded resource={context} label="Loading your patients">
         {({ patients, devices, people }) => (
           <Loaded resource={open} label="Loading alerts">
             {(alerts, { fetchedAt }) => (
-              <Body open={alerts} patients={patients} devices={devices} people={people} fetchedAt={fetchedAt} onAcknowledge={acknowledge} isPending={isPending} />
+              <Body open={alerts} patients={patients} devices={devices} people={people} fetchedAt={fetchedAt} onAcknowledge={acknowledge} isPending={isPending} period={range} />
             )}
           </Loaded>
         )}
@@ -44,9 +50,10 @@ export function DoctorDashboard() {
   );
 }
 
-function Body({ open, patients, devices, people, fetchedAt, onAcknowledge, isPending }: {
+function Body({ open, patients, devices, people, fetchedAt, onAcknowledge, isPending, period }: {
   open: Alert[]; patients: PatientSummary[]; devices: OrgDevice[]; people: Person[]; fetchedAt: number;
   onAcknowledge: (alert: Alert) => void; isPending: (alert: Alert) => boolean;
+  period: { label: string; phrase: string };
 }) {
   const names = useCareNames(patients, people);
   const wearables = devices.filter((d) => d.type === "wearable");
@@ -56,7 +63,7 @@ function Body({ open, patients, devices, people, fetchedAt, onAcknowledge, isPen
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric label="Unacknowledged alerts" value={countLabel(open.length)} detail={full ? "Among the newest 1000" : "Across your patients"} />
+        <Metric label="Unacknowledged alerts" value={countLabel(open.length)} detail={full ? `Newest 1000, ${period.label.toLowerCase()}` : period.label} />
         <Metric label="Patients" value={patients.length} detail={`${patients.filter((p) => !p.wearable_id).length} without a wearable`} />
         <Metric label="Wearables heard from" value={`${recent} / ${wearables.length}`} detail="in the last 15 minutes" />
         <Metric label="Open classifications" value={labels.length} detail={labels.map(beatLabel).join(", ") || "None"} />
@@ -71,7 +78,7 @@ function Body({ open, patients, devices, people, fetchedAt, onAcknowledge, isPen
         acknowledgedBy={names.person}
         onAcknowledge={onAcknowledge}
         isPending={isPending}
-        empty={{ title: "Nothing to acknowledge", description: "All your patients' alerts have been reviewed." }}
+        empty={{ title: "Nothing to acknowledge", description: `All your patients' alerts ${period.phrase} have been reviewed.` }}
       />
       {open.length > SHOWN && (
         <p className="text-sm"><Link href="/doctor/alerts" className="text-[var(--color-info)] underline">{full ? "More" : `${open.length - SHOWN} more`} unacknowledged in the inbox</Link></p>

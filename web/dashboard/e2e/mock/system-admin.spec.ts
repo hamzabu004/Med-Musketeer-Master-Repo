@@ -62,13 +62,13 @@ test("an attack test runs against a testbed device and its window is compared wi
   await expect(page.getByRole("table", { name: "Running attack tests" })).toBeVisible();
   await page.getByRole("button", { name: "Stop" }).click();
   await expect(page.getByText("No attack test running")).toBeVisible();
-  await expect(page.getByRole("table", { name: "Attack test results" }).getByRole("row")).toHaveCount(3);
+  await expect(page.getByRole("table", { name: "Attack test results" }).getByRole("row").filter({ hasNot: page.getByRole("rowheader") })).toHaveCount(3);
 });
 
 test("security events open a detail, and every system page fits the screen", async ({ page }) => {
   await page.goto("/system/security-events");
   await page.getByLabel("Mode").selectOption("ips");
-  await expect(page.getByRole("table", { name: "Security events" }).getByRole("row")).toHaveCount(2);
+  await expect(page.getByRole("table", { name: "Security events" }).getByRole("row").filter({ hasNot: page.getByRole("rowheader") })).toHaveCount(2);
   await page.getByRole("table", { name: "Security events" }).getByRole("button").first().click();
   await expect(page.getByRole("region", { name: "Security event detail" })).toContainText("IPS (prevention");
 

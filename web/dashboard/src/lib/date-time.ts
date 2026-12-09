@@ -17,6 +17,26 @@ export function formatDateTime(value: string): string {
   }).format(new Date(value));
 }
 
+const ZONE = "Asia/Karachi";
+
+/** The calendar day of a time in Pakistan, as YYYY-MM-DD: alerts of one day share it. */
+export function dayKey(value: string | number): string {
+  return new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: ZONE }).format(new Date(value));
+}
+
+/** "Today", "Yesterday", or the date with its weekday: "Monday, 7 Dec 2026". */
+export function formatDay(value: string, now = Date.now()): string {
+  const key = dayKey(value);
+  if (key === dayKey(now)) return "Today";
+  if (key === dayKey(now - 86_400_000)) return "Yesterday";
+  return new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "short", year: "numeric", timeZone: ZONE }).format(new Date(value));
+}
+
+/** The time of day alone, "8:37 am", for a row under its day's heading. */
+export function formatTime(value: string): string {
+  return new Intl.DateTimeFormat("en-PK", { timeStyle: "short", timeZone: ZONE }).format(new Date(value));
+}
+
 export function formatChartTime(value: string): string {
   return new Intl.DateTimeFormat("en-PK", {
     hour: "2-digit",

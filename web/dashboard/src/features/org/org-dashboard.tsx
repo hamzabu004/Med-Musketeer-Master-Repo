@@ -6,6 +6,7 @@ import { useData } from "@/auth/session";
 import { Card } from "@/components/ui/card";
 import { Metric, SectionTitle } from "@/components/ui/metric";
 import { Loaded } from "@/components/ui/page-state";
+import { DEFAULT_RANGE, rangeQuery } from "@/components/ui/date-range";
 import { PageIntro } from "@/components/ui/page-intro";
 import { Status, statusTone } from "@/components/ui/status";
 import { labelize } from "@/lib/labels";
@@ -42,7 +43,7 @@ export function OrgDashboard() {
       data.patients(),
       data.devices(),
       data.gateways.list(),
-      data.org.audit(5),
+      data.org.audit({ limit: 5, ...rangeQuery(DEFAULT_RANGE) }),
       loadPeople(data.directory),
     ]);
     return { organisation, accounts, patients, devices, gateways, audit, people };
@@ -78,7 +79,7 @@ export function OrgDashboard() {
               <SectionTitle actions={<Link className="text-sm text-[var(--color-info)] underline" href="/org/audit">Full audit log</Link>}>
                 Latest changes
               </SectionTitle>
-              <OrgAuditTable events={audit} patients={patients} people={people} />
+              <OrgAuditTable events={audit} patients={patients} people={people} empty="No changes in the last 7 days." />
             </>
           );
         }}

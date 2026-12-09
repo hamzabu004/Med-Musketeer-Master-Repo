@@ -75,7 +75,7 @@ export function OrganisationDetail({ orgId }: { orgId: string }) {
   // Held above <Loaded>: the code is returned once, so a failed reload must not unmount it.
   const [invite, setInvite] = useState<Invite | null>(null);
   const resource = useResource(async () => {
-    const [organisations, devices, audit] = await Promise.all([data.registry.organisations(), data.registry.devices(), data.registry.audit(AUDIT_LIMIT)]);
+    const [organisations, devices, audit] = await Promise.all([data.registry.organisations(), data.registry.devices(), data.registry.audit({ limit: AUDIT_LIMIT })]);
     const org = organisations.find((o) => o.org_id === orgId);
     if (!org) throw new ApiError(404, "organisation not found");
     // The registry has no grants-by-organisation endpoint: read each device's grants.

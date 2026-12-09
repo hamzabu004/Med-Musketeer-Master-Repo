@@ -1,9 +1,11 @@
 """Database access: one AsyncEngine per app, one transaction per request, and small query helpers."""
 import json
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Query, Request, status
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -36,6 +38,31 @@ def http_error(error: IntegrityError) -> HTTPException:
 # scope="function": commit (and turn a failed commit into an error response) before the response
 # is sent. With the default request scope the commit would run after the client got its answer.
 Conn = Annotated[AsyncConnection, Depends(connection, scope="function")]
+
+
+@dataclass(frozen=True)
+class Period:
+    """The time window of a list: `since` inclusive, `until` exclusive, either end open."""
+    since: datetime | None = None
+    until: datetime | None = None
+
+    def where(self, column: str) -> str:
+        """SQL conditions on `column`, to follow a WHERE clause; they bind :since and :until."""
+        return (f" AND {column} >= :since" if self.since else "") + (f" AND {column} < :until" if self.until else "")
+
+    @property
+    def params(self) -> dict:
+        return {"since": self.since, "until": self.until}
+
+
+def period(since: datetime | None = Query(None, description="Only records at or after this time (ISO 8601, with offset)"),
+           until: datetime | None = Query(None, description="Only records before this time (ISO 8601, with offset)")) -> Period:
+    if since is not None and until is not None and since >= until:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "since must be before until")
+    return Period(since, until)
+
+
+Window = Annotated[Period, Depends(period)]
 
 
 async def one(conn: AsyncConnection, sql: str, **params) -> dict | None:

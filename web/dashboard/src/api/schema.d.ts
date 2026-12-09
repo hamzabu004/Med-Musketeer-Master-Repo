@@ -2097,6 +2097,10 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Only records at or after this time (ISO 8601, with offset) */
+                since?: string | null;
+                /** @description Only records before this time (ISO 8601, with offset) */
+                until?: string | null;
             };
             header?: never;
             path?: never;
@@ -2128,6 +2132,10 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Only records at or after this time (ISO 8601, with offset) */
+                since?: string | null;
+                /** @description Only records before this time (ISO 8601, with offset) */
+                until?: string | null;
             };
             header?: never;
             path?: never;
@@ -2283,6 +2291,10 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Only records at or after this time (ISO 8601, with offset) */
+                since?: string | null;
+                /** @description Only records before this time (ISO 8601, with offset) */
+                until?: string | null;
             };
             header?: never;
             path?: never;
@@ -2587,6 +2599,10 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Only records at or after this time (ISO 8601, with offset) */
+                since?: string | null;
+                /** @description Only records before this time (ISO 8601, with offset) */
+                until?: string | null;
             };
             header?: never;
             path: {
@@ -2620,6 +2636,10 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Only records at or after this time (ISO 8601, with offset) */
+                since?: string | null;
+                /** @description Only records before this time (ISO 8601, with offset) */
+                until?: string | null;
             };
             header?: never;
             path: {
@@ -2654,6 +2674,10 @@ export interface operations {
             query?: {
                 unacknowledged?: boolean;
                 limit?: number;
+                /** @description Only records at or after this time (ISO 8601, with offset) */
+                since?: string | null;
+                /** @description Only records before this time (ISO 8601, with offset) */
+                until?: string | null;
             };
             header?: never;
             path?: never;
@@ -2686,6 +2710,10 @@ export interface operations {
             query?: {
                 unacknowledged?: boolean;
                 limit?: number;
+                /** @description Only records at or after this time (ISO 8601, with offset) */
+                since?: string | null;
+                /** @description Only records before this time (ISO 8601, with offset) */
+                until?: string | null;
             };
             header?: never;
             path: {
@@ -2750,6 +2778,10 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Only records at or after this time (ISO 8601, with offset) */
+                since?: string | null;
+                /** @description Only records before this time (ISO 8601, with offset) */
+                until?: string | null;
             };
             header?: never;
             path: {

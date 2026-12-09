@@ -13,6 +13,7 @@ import { Field, Select, TextInput } from "@/components/ui/form";
 import { SectionTitle } from "@/components/ui/metric";
 import { Notice } from "@/components/ui/notice";
 import { Loaded } from "@/components/ui/page-state";
+import { DateRangePicker, useDateRange } from "@/components/ui/date-range";
 import { PageIntro } from "@/components/ui/page-intro";
 import { RecordId } from "@/components/ui/record-id";
 import { Status, statusTone } from "@/components/ui/status";
@@ -80,19 +81,20 @@ export function PatientDetail({ patientId }: { patientId: string }) {
   // page cannot load, the export is shown on its own so it can still be downloaded.
   const [exported, setExported] = useState<PatientExport | null>(null);
 
+  const range = useDateRange();
   const resource = useResource(async () => {
     const [patients, disorders, devices, accounts, audit, { people, named }] = await Promise.all([
       data.patients(),
       data.disorders(patientId),
       data.devices(),
       data.org.accounts(),
-      data.org.audit(AUDIT_LIMIT),
+      data.org.audit({ limit: AUDIT_LIMIT, ...range.query }),
       loadPeople(data.directory),
     ]);
     const patient = patients.find((p) => p.patient_id === patientId);
     if (!patient) throw new ApiError(404, "patient not found");
     return { patient, patients, disorders, devices, accounts, audit, people, named };
-  }, [patientId]);
+  }, [patientId, range.query], { keep: true });
 
   async function change<T>(name: string, task: () => Promise<T>, success: string) {
     const done = await action.run(name, task, success);
@@ -276,9 +278,9 @@ export function PatientDetail({ patientId }: { patientId: string }) {
                 </Card>
               )}
 
-              <SectionTitle>History</SectionTitle>
-              <OrgAuditTable events={history} patients={patients} people={people} empty="Changes to this patient are logged here." />
-              {audit.length >= AUDIT_LIMIT && <p className="text-xs text-[var(--color-text-muted)]">Searched the newest {AUDIT_LIMIT} changes in your organisation only.</p>}
+              <SectionTitle actions={<DateRangePicker choice={range.choice} onChange={range.setChoice} />}>History</SectionTitle>
+              {audit.length >= AUDIT_LIMIT && <p className="text-sm text-[var(--color-text-muted)]">Searched the newest {AUDIT_LIMIT} changes in your organisation. Choose a shorter period to see older ones.</p>}
+              <OrgAuditTable events={history} patients={patients} people={people} empty={`No changes to this patient ${range.phrase}.`} />
             </section>
           );
         }}

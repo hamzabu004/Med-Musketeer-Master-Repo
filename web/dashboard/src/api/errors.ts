@@ -92,6 +92,7 @@ const MESSAGES: [RegExp, string | ((match: RegExpMatchArray) => string)][] = [
   [/^an attack test is already running against this device$/, "An attack test is already running against this device."],
   [/^attack tests run only against testbed devices$/, "Attack tests run only against testbed devices."],
   [/^the attack test has already stopped$/, "The attack test has already stopped."],
+  [/^since must be before until$/, "The start date must be on or before the end date."],
   // Database rules without a constraint listed above.
   [/^conflicts with an existing record$/, "This conflicts with an existing record. Reload the page and try again."],
   [/^refers to a record that does not exist$/, "Something this refers to no longer exists. Reload the page and try again."],

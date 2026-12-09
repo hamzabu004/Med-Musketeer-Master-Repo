@@ -44,7 +44,7 @@ export const navigationByRole: Record<Role, NavItem[]> = {
   patient: [
     { label: "Dashboard", href: "/patient/dashboard", icon: LayoutDashboard },
     { label: "Alerts", href: "/patient/alerts", icon: Bell },
-    { label: "ECG Recordings", href: "/patient/ecg", icon: HeartPulse },
+    { label: "ECG recordings", href: "/patient/ecg", icon: HeartPulse },
     { label: "Account", href: "/patient/account", icon: UserCog },
   ],
 };

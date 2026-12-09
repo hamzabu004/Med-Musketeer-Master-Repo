@@ -27,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.accounts import NewAccount, PersonIn, create_account, idp_error
 from app.auth import SystemAdmin, Zitadel
-from app.db import Conn, audit, many, not_found, one
+from app.db import Conn, Window, audit, many, not_found, one
 from app.organisation import AuditEvent
 from app.revocation import LISTED, Revocation, RevocationSync, bump, changes_list
 from app.zitadel import ZitadelError
@@ -410,12 +410,13 @@ async def revocation_status(admin: SystemAdmin, conn: Conn):
 # --- audit log and security events -------------------------------------------------------------
 
 @router.get("/audit", response_model=list[AuditEvent])
-async def registry_audit(admin: SystemAdmin, conn: Conn, limit: int = Query(200, ge=1, le=1000)):
+async def registry_audit(admin: SystemAdmin, conn: Conn, window: Window, limit: int = Query(200, ge=1, le=1000)):
     """Registry actions only; organisation actions (patients, doctors) belong to that organisation."""
-    return await many(conn, "SELECT * FROM audit_log WHERE scope = 'registry' ORDER BY at DESC, event_id LIMIT :n",
-                      n=limit)
+    return await many(conn, f"SELECT * FROM audit_log WHERE scope = 'registry'{window.where('at')} ORDER BY at DESC, event_id LIMIT :n",
+                      n=limit, **window.params)
 
 
 @router.get("/security-events", response_model=list[SecurityEvent])
-async def security_events(admin: SystemAdmin, conn: Conn, limit: int = Query(200, ge=1, le=1000)):
-    return await many(conn, "SELECT * FROM security_events ORDER BY ts DESC, event_id LIMIT :n", n=limit)
+async def security_events(admin: SystemAdmin, conn: Conn, window: Window, limit: int = Query(200, ge=1, le=1000)):
+    return await many(conn, f"SELECT * FROM security_events WHERE TRUE{window.where('ts')} ORDER BY ts DESC, event_id LIMIT :n",
+                      n=limit, **window.params)

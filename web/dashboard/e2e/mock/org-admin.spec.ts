@@ -111,7 +111,7 @@ test("the gateways page shows each gateway's uptime, wearables, alert times and 
   await expect(page.getByRole("heading", { name: /^Fixed gateway / })).toBeVisible();
   await expect(page.getByRole("table", { name: "Connected wearables" }).getByRole("link", { name: "P-1001" })).toBeVisible();
   const alerts = page.getByRole("table", { name: "Alerts through this gateway" });
-  await expect(alerts.getByRole("row")).toHaveCount(4); // header and P-1001's three
+  await expect(alerts.getByRole("row").filter({ hasNot: page.getByRole("rowheader") })).toHaveCount(4); // header and P-1001's three
   await expect(alerts.getByText(/Ventricular|Confidence/)).toHaveCount(0); // times only (D9)
   const log = page.getByRole("table", { name: "Connectivity log" });
   await expect(log.getByText("Disconnected from the cloud")).toBeVisible();

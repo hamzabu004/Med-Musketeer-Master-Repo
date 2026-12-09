@@ -5,6 +5,7 @@ import type { Alert, Disorder, OrgDevice, PatientSummary, Person, Segment } from
 import { ApiError, userMessage } from "@/api/errors";
 import { useData } from "@/auth/session";
 import { Card } from "@/components/ui/card";
+import { DateRangePicker, TruncatedNote, useDateRange, type RangeChoice } from "@/components/ui/date-range";
 import { ErrorState } from "@/components/ui/error-state";
 import { SectionTitle } from "@/components/ui/metric";
 import { Notice } from "@/components/ui/notice";
@@ -22,21 +23,22 @@ import { useCareContext, useCareNames } from "./care-context";
 import { useAcknowledge } from "./use-acknowledge";
 
 /** How many of the patient's alerts and segments the page lists. */
-const LISTED = 200;
+const LISTED = ALERT_LIMIT;
 
 export function DoctorPatientDetail({ patientId }: { patientId: string }) {
   const { data } = useData();
   const context = useCareContext();
   const disorders = useResource(() => data.disorders(patientId), [patientId]);
   // Polled: alerts (the newest listed, and every unacknowledged one for the count) and segments.
+  const range = useDateRange();
   const care = useResource(async () => {
     const [alerts, open, segments] = await Promise.all([
-      data.care.patientAlerts(patientId, { limit: LISTED }),
+      data.care.patientAlerts(patientId, { limit: LISTED, ...range.query }),
       data.care.patientAlerts(patientId, { unacknowledged: true, limit: ALERT_LIMIT }),
-      data.care.segments(patientId, LISTED),
+      data.care.segments(patientId, { limit: LISTED, ...range.query }),
     ]);
     return { alerts, open: open.length, segments };
-  }, [patientId]);
+  }, [patientId, range.query], { keep: true });
   usePolling(care.reload, ALERT_POLL_MS);
   const { acknowledge, isPending, notice } = useAcknowledge(care.reload);
 
@@ -52,7 +54,7 @@ export function DoctorPatientDetail({ patientId }: { patientId: string }) {
               {(list) => (
                 <Loaded resource={care} label="Loading alerts">
                   {(c) => (
-                    <Body patient={patient} patients={patients} devices={devices} people={people} named={named} disorders={list} {...c} onAcknowledge={acknowledge} isPending={isPending} notice={<Notice notice={notice} />} />
+                    <Body patient={patient} patients={patients} devices={devices} people={people} named={named} disorders={list} {...c} onAcknowledge={acknowledge} isPending={isPending} notice={<Notice notice={notice} />} range={range} />
                   )}
                 </Loaded>
               )}
@@ -64,10 +66,11 @@ export function DoctorPatientDetail({ patientId }: { patientId: string }) {
   );
 }
 
-function Body({ patient, patients, disorders, devices, alerts, open, segments, people, named, onAcknowledge, isPending, notice }: {
+function Body({ patient, patients, disorders, devices, alerts, open, segments, people, named, onAcknowledge, isPending, notice, range }: {
   patient: PatientSummary; patients: PatientSummary[]; disorders: Disorder[]; devices: OrgDevice[];
   alerts: Alert[]; open: number; segments: Segment[]; people: Person[]; named: boolean;
   onAcknowledge: (alert: Alert) => void; isPending: (alert: Alert) => boolean; notice: React.ReactNode;
+  range: { choice: RangeChoice; setChoice: (choice: RangeChoice) => void; phrase: string };
 }) {
   const names = useCareNames(patients, people);
   const wearable = devices.find((d) => d.device_id === patient.wearable_id) ?? null;
@@ -88,6 +91,7 @@ function Body({ patient, patients, disorders, devices, alerts, open, segments, p
         </Card>
       </div>
       <RecordingPanel patientId={patient.patient_id} hasWearable={wearable !== null} segmentHref={(id) => `/doctor/patients/${patient.patient_id}/segments/${id}`} />
+      <DateRangePicker choice={range.choice} onChange={range.setChoice} />
       <SectionTitle>Alerts</SectionTitle>
       {notice}
       <AlertTable
@@ -96,12 +100,12 @@ function Body({ patient, patients, disorders, devices, alerts, open, segments, p
         acknowledgedBy={names.person}
         onAcknowledge={onAcknowledge}
         isPending={isPending}
-        empty={{ title: "No alerts", description: "This patient's alerts will appear here." }}
+        empty={{ title: "No alerts", description: `No alerts ${range.phrase}.` }}
       />
-      {alerts.length >= LISTED && <p className="text-xs text-[var(--color-text-muted)]">Showing the newest {LISTED} alerts.</p>}
+      <TruncatedNote shown={alerts.length} limit={LISTED} />
       <SectionTitle>ECG recordings</SectionTitle>
-      <SegmentTable segments={segments} href={(s) => `/doctor/patients/${patient.patient_id}/segments/${s.segment_id}`} />
-      {segments.length >= LISTED && <p className="text-xs text-[var(--color-text-muted)]">Showing the newest {LISTED} segments.</p>}
+      <SegmentTable segments={segments} href={(s) => `/doctor/patients/${patient.patient_id}/segments/${s.segment_id}`} empty={`No ECG recordings ${range.phrase}.`} />
+      <TruncatedNote shown={segments.length} limit={LISTED} />
     </>
   );
 }

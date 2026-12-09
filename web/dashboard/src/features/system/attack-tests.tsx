@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { SecurityEvent } from "@/api/types";
 import { useData } from "@/auth/session";
 import { Button } from "@/components/ui/button";
@@ -11,9 +11,10 @@ import { Field, Select, TextInput } from "@/components/ui/form";
 import { SectionTitle } from "@/components/ui/metric";
 import { Notice } from "@/components/ui/notice";
 import { Loaded } from "@/components/ui/page-state";
+import { DateRangePicker, useDateRange } from "@/components/ui/date-range";
 import { PageIntro } from "@/components/ui/page-intro";
 import { RecordId } from "@/components/ui/record-id";
-import { Table, Td, THead, Tr } from "@/components/ui/table";
+import { byDay, DayRow, Table, Td, THead, Tr } from "@/components/ui/table";
 import { Unavailable } from "@/components/ui/unavailable";
 import { isAvailable } from "@/config/capabilities";
 import { formatDateTime } from "@/lib/date-time";
@@ -51,8 +52,9 @@ function AttackTestsScreen() {
   const { data } = useData();
   const action = useAction();
   const [form, setForm] = useState({ target: "", type: ATTACK_TYPES[0], rate: "500" });
+  const range = useDateRange();
   const resource = useResource(async () => {
-    const [tests, devices, events] = await Promise.all([data.attackTests.list(), data.registry.devices(), data.registry.securityEvents(EVENT_LIMIT)]);
+    const [tests, devices, events] = await Promise.all([data.attackTests.list(), data.registry.devices(), data.registry.securityEvents({ limit: EVENT_LIMIT })]);
     return { tests, devices, events };
   }, []);
 
@@ -67,6 +69,8 @@ function AttackTestsScreen() {
       {({ tests, devices, events }) => {
         const targets = devices.filter((d) => d.is_testbed && d.status === "active");
         const running = tests.filter((t) => t.ended_at === null);
+        // The API serves no attack tests yet (sample data only), so the period is applied here.
+        const results = tests.filter((t) => (!range.query.since || Date.parse(t.started_at) >= Date.parse(range.query.since)) && (!range.query.until || Date.parse(t.started_at) < Date.parse(range.query.until)));
         return (
           <>
             <Card className="space-y-3 p-4">
@@ -122,12 +126,15 @@ function AttackTestsScreen() {
               <EmptyState title="No attack test running" description="Start one above against a testbed device." />
             )}
 
-            <SectionTitle>Results</SectionTitle>
-            {tests.length ? (
+            <SectionTitle actions={<DateRangePicker choice={range.choice} onChange={range.setChoice} />}>Results</SectionTitle>
+            {results.length ? (
               <Table label="Attack test results" minWidth={860}>
                 <THead columns={["Attack", "Target", "Window", "Events in window", "First detection after"]} />
                 <tbody>
-                  {tests.map((t) => {
+                  {byDay(results, (t) => t.started_at).map((group) => (
+                  <Fragment key={group.day}>
+                  <DayRow at={group.at} count={group.items.length} noun={["test", "tests"]} columns={5} />
+                  {group.items.map((t) => {
                     const inWindow = windowEvents(t, events);
                     const covered = covers(t, events);
                     const latency = inWindow.length ? Math.round((Date.parse(inWindow[0].ts) - Date.parse(t.started_at)) / 1000) : null;
@@ -149,10 +156,12 @@ function AttackTestsScreen() {
                       </Tr>
                     );
                   })}
+                  </Fragment>
+                  ))}
                 </tbody>
               </Table>
             ) : (
-              <EmptyState title="No attack tests yet" description="Results will appear here." />
+              <EmptyState title="No attack tests" description={`No attack tests ${range.phrase}.`} />
             )}
           </>
         );

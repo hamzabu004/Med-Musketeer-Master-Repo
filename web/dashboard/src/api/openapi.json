@@ -737,6 +737,44 @@
        "default": 200,
        "title": "Limit"
       }
+     },
+     {
+      "name": "since",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only records at or after this time (ISO 8601, with offset)",
+       "title": "Since"
+      },
+      "description": "Only records at or after this time (ISO 8601, with offset)"
+     },
+     {
+      "name": "until",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only records before this time (ISO 8601, with offset)",
+       "title": "Until"
+      },
+      "description": "Only records before this time (ISO 8601, with offset)"
      }
     ],
     "responses": {
@@ -786,6 +824,44 @@
        "default": 200,
        "title": "Limit"
       }
+     },
+     {
+      "name": "since",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only records at or after this time (ISO 8601, with offset)",
+       "title": "Since"
+      },
+      "description": "Only records at or after this time (ISO 8601, with offset)"
+     },
+     {
+      "name": "until",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only records before this time (ISO 8601, with offset)",
+       "title": "Until"
+      },
+      "description": "Only records before this time (ISO 8601, with offset)"
      }
     ],
     "responses": {
@@ -990,6 +1066,44 @@
        "default": 200,
        "title": "Limit"
       }
+     },
+     {
+      "name": "since",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only records at or after this time (ISO 8601, with offset)",
+       "title": "Since"
+      },
+      "description": "Only records at or after this time (ISO 8601, with offset)"
+     },
+     {
+      "name": "until",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only records before this time (ISO 8601, with offset)",
+       "title": "Until"
+      },
+      "description": "Only records before this time (ISO 8601, with offset)"
      }
     ],
     "responses": {
@@ -1445,6 +1559,44 @@
        "default": 200,
        "title": "Limit"
       }
+     },
+     {
+      "name": "since",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only records at or after this time (ISO 8601, with offset)",
+       "title": "Since"
+      },
+      "description": "Only records at or after this time (ISO 8601, with offset)"
+     },
+     {
+      "name": "until",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only records before this time (ISO 8601, with offset)",
+       "title": "Until"
+      },
+      "description": "Only records before this time (ISO 8601, with offset)"
      }
     ],
     "responses": {
@@ -1505,6 +1657,44 @@
        "default": 200,
        "title": "Limit"
       }
+     },
+     {
+      "name": "since",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only records at or after this time (ISO 8601, with offset)",
+       "title": "Since"
+      },
+      "description": "Only records at or after this time (ISO 8601, with offset)"
+     },
+     {
+      "name": "until",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only records before this time (ISO 8601, with offset)",
+       "title": "Until"
+      },
+      "description": "Only records before this time (ISO 8601, with offset)"
      }
     ],
     "responses": {
@@ -1565,6 +1755,44 @@
        "default": 200,
        "title": "Limit"
       }
+     },
+     {
+      "name": "since",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only records at or after this time (ISO 8601, with offset)",
+       "title": "Since"
+      },
+      "description": "Only records at or after this time (ISO 8601, with offset)"
+     },
+     {
+      "name": "until",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only records before this time (ISO 8601, with offset)",
+       "title": "Until"
+      },
+      "description": "Only records before this time (ISO 8601, with offset)"
      }
     ],
     "responses": {
@@ -1634,6 +1862,44 @@
        "default": 200,
        "title": "Limit"
       }
+     },
+     {
+      "name": "since",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only records at or after this time (ISO 8601, with offset)",
+       "title": "Since"
+      },
+      "description": "Only records at or after this time (ISO 8601, with offset)"
+     },
+     {
+      "name": "until",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only records before this time (ISO 8601, with offset)",
+       "title": "Until"
+      },
+      "description": "Only records before this time (ISO 8601, with offset)"
      }
     ],
     "responses": {
@@ -1736,6 +2002,44 @@
        "default": 200,
        "title": "Limit"
       }
+     },
+     {
+      "name": "since",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only records at or after this time (ISO 8601, with offset)",
+       "title": "Since"
+      },
+      "description": "Only records at or after this time (ISO 8601, with offset)"
+     },
+     {
+      "name": "until",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only records before this time (ISO 8601, with offset)",
+       "title": "Until"
+      },
+      "description": "Only records before this time (ISO 8601, with offset)"
      }
     ],
     "responses": {

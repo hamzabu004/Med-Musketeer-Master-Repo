@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useData } from "@/auth/session";
 import { Metric, SectionTitle } from "@/components/ui/metric";
 import { Loaded } from "@/components/ui/page-state";
+import { DEFAULT_RANGE, rangeQuery } from "@/components/ui/date-range";
 import { PageIntro } from "@/components/ui/page-intro";
 import { formatAgo } from "@/lib/date-time";
 import { useResource } from "@/lib/use-resource";
@@ -18,7 +19,7 @@ export function SystemDashboard() {
       const [organisations, devices, audit, revocation] = await Promise.all([
         data.registry.organisations(),
         data.registry.devices(),
-        data.registry.audit(5),
+        data.registry.audit({ limit: 5, ...rangeQuery(DEFAULT_RANGE) }),
         data.registry.revocation(),
       ]);
       return { organisations, devices, audit, revocation };
@@ -54,7 +55,7 @@ export function SystemDashboard() {
               <SectionTitle actions={<Link className="text-sm text-[var(--color-info)] underline" href="/system/audit">Full audit log</Link>}>
                 Latest registry changes
               </SectionTitle>
-              <AuditTable events={audit} organisations={organisations} />
+              <AuditTable events={audit} organisations={organisations} empty="No changes in the last 7 days." />
             </>
           );
         }}
