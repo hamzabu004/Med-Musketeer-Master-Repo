@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from app.auth import CareReader, Doctor
-from app.db import Conn, many, not_found, one
+from app.db import Conn, Window, many, not_found, one
 from app.organisation import patient_in_scope
 
 router = APIRouter(tags=["care"])
@@ -81,7 +81,7 @@ def unacknowledged_only(flag: bool) -> str:
 
 
 @router.get("/alerts", response_model=list[Alert])
-async def my_alerts(principal: CareReader, conn: Conn, unacknowledged: bool = False,
+async def my_alerts(principal: CareReader, conn: Conn, window: Window, unacknowledged: bool = False,
                     limit: int = Query(200, ge=1, le=1000)):
     """Doctor: the alerts of their current patients. Patient: their own."""
     if principal.role == "doctor":
@@ -89,17 +89,17 @@ async def my_alerts(principal: CareReader, conn: Conn, unacknowledged: bool = Fa
                                     WHERE c.doctor_id = :user AND c.valid_to IS NULL AND p.org_id = :org)"""
     else:
         scope = "a.patient_id = :patient"
-    return await many(conn, f"""{ALERT_SQL} WHERE {scope} {unacknowledged_only(unacknowledged)}
+    return await many(conn, f"""{ALERT_SQL} WHERE {scope} {unacknowledged_only(unacknowledged)}{window.where("a.created_at")}
                                 ORDER BY a.created_at DESC, a.alert_id LIMIT :n""",
-                      user=principal.user_id, org=principal.org_id, patient=principal.patient_id, n=limit)
+                      user=principal.user_id, org=principal.org_id, patient=principal.patient_id, n=limit, **window.params)
 
 
 @router.get("/patients/{patient_id}/alerts", response_model=list[Alert])
-async def patient_alerts(patient_id: UUID, principal: CareReader, conn: Conn, unacknowledged: bool = False,
+async def patient_alerts(patient_id: UUID, principal: CareReader, conn: Conn, window: Window, unacknowledged: bool = False,
                          limit: int = Query(200, ge=1, le=1000)):
     await patient_in_scope(conn, principal, patient_id)
-    return await many(conn, f"""{ALERT_SQL} WHERE a.patient_id = :p {unacknowledged_only(unacknowledged)}
-                                ORDER BY a.created_at DESC, a.alert_id LIMIT :n""", p=patient_id, n=limit)
+    return await many(conn, f"""{ALERT_SQL} WHERE a.patient_id = :p {unacknowledged_only(unacknowledged)}{window.where("a.created_at")}
+                                ORDER BY a.created_at DESC, a.alert_id LIMIT :n""", p=patient_id, n=limit, **window.params)
 
 
 @router.post("/alerts/{alert_id}/acknowledge", response_model=Alert)
@@ -116,14 +116,14 @@ async def acknowledge_alert(alert_id: UUID, doctor: Doctor, conn: Conn):
 
 
 @router.get("/patients/{patient_id}/segments", response_model=list[Segment])
-async def patient_segments(patient_id: UUID, principal: CareReader, conn: Conn,
+async def patient_segments(patient_id: UUID, principal: CareReader, conn: Conn, window: Window,
                            limit: int = Query(200, ge=1, le=1000)):
     await patient_in_scope(conn, principal, patient_id)
-    return await many(conn, """
+    return await many(conn, f"""
         SELECT g.* FROM ecg_segments g
         JOIN monitoring_sessions s ON s.session_id = g.session_id AND s.org_id = :org
-        WHERE g.patient_id = :p ORDER BY g.started_at DESC, g.segment_id LIMIT :n
-    """, p=patient_id, org=principal.org_id, n=limit)
+        WHERE g.patient_id = :p{window.where("g.started_at")} ORDER BY g.started_at DESC, g.segment_id LIMIT :n
+    """, p=patient_id, org=principal.org_id, n=limit, **window.params)
 
 
 @router.get("/segments/{segment_id}", response_model=SegmentDetail)

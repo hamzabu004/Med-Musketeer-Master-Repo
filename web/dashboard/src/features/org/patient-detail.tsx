@@ -13,12 +13,13 @@ import { Field, Select, TextInput } from "@/components/ui/form";
 import { SectionTitle } from "@/components/ui/metric";
 import { Notice } from "@/components/ui/notice";
 import { Loaded } from "@/components/ui/page-state";
+import { DateRangePicker, useDateRange } from "@/components/ui/date-range";
 import { PageIntro } from "@/components/ui/page-intro";
 import { RecordId } from "@/components/ui/record-id";
 import { Status, statusTone } from "@/components/ui/status";
 import { Table, Td, THead, Tr } from "@/components/ui/table";
 import { formatAgo, formatDateTime } from "@/lib/date-time";
-import { labelize, shortId } from "@/lib/labels";
+import { connectionLabel, labelize, shortId } from "@/lib/labels";
 import { loadPeople, NAMES_UNAVAILABLE, peopleById, personName } from "@/lib/people";
 import { useAction } from "@/lib/use-action";
 import { useResource } from "@/lib/use-resource";
@@ -80,19 +81,20 @@ export function PatientDetail({ patientId }: { patientId: string }) {
   // page cannot load, the export is shown on its own so it can still be downloaded.
   const [exported, setExported] = useState<PatientExport | null>(null);
 
+  const range = useDateRange();
   const resource = useResource(async () => {
     const [patients, disorders, devices, accounts, audit, { people, named }] = await Promise.all([
       data.patients(),
       data.disorders(patientId),
       data.devices(),
       data.org.accounts(),
-      data.org.audit(AUDIT_LIMIT),
+      data.org.audit({ limit: AUDIT_LIMIT, ...range.query }),
       loadPeople(data.directory),
     ]);
     const patient = patients.find((p) => p.patient_id === patientId);
     if (!patient) throw new ApiError(404, "patient not found");
     return { patient, patients, disorders, devices, accounts, audit, people, named };
-  }, [patientId]);
+  }, [patientId, range.query], { keep: true });
 
   async function change<T>(name: string, task: () => Promise<T>, success: string) {
     const done = await action.run(name, task, success);
@@ -129,19 +131,19 @@ export function PatientDetail({ patientId }: { patientId: string }) {
               {!named && <p className="text-xs text-[var(--color-text-muted)]">{NAMES_UNAVAILABLE}</p>}
               {disabled && (
                 <p className="border-l-2 border-[var(--color-warning)] px-3 py-2 text-sm">
-                  This patient&apos;s account is disabled: no doctor can be assigned and no wearable issued. Their records stay and can be exported.
+                  This patient&apos;s account is disabled. Their records are kept and can be exported.
                 </p>
               )}
               <Notice notice={action.notice} />
 
               <div className="grid gap-4 lg:grid-cols-2">
                 <Card className="space-y-3 p-4">
-                  <h3 className="font-semibold">Doctor</h3>
+                  <h3 className="font-medium">Doctor</h3>
                   <p className="text-sm">
                     {patient.doctor_id ? (
-                      <>Cared for by <strong>{doctorName(patient.doctor_id)}</strong>, who sees their ECG and alerts.</>
+                      <>Cared for by <strong>{doctorName(patient.doctor_id)}</strong></>
                     ) : (
-                      <span className="text-[var(--color-warning)]">No doctor: no one sees this patient&apos;s alerts.</span>
+                      <span className="text-[var(--color-warning)]">No doctor assigned, so no one sees this patient&apos;s alerts.</span>
                     )}
                   </p>
                   {!disabled && (
@@ -164,11 +166,11 @@ export function PatientDetail({ patientId }: { patientId: string }) {
                       <Button type="submit" disabled={busy || !doctorId}>{patient.doctor_id ? "Change" : "Assign"}</Button>
                     </form>
                   )}
-                  {!disabled && patient.doctor_id && <p className="text-xs text-[var(--color-text-muted)]">A patient has one doctor at a time: changing it ends the current assignment.</p>}
+                  {!disabled && patient.doctor_id && <p className="text-xs text-[var(--color-text-muted)]">Changing the doctor ends the current assignment.</p>}
                 </Card>
 
                 <Card className="space-y-3 p-4">
-                  <h3 className="font-semibold">Wearable</h3>
+                  <h3 className="font-medium">Wearable</h3>
                   {patient.wearable_id ? (
                     <>
                       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
@@ -176,8 +178,8 @@ export function PatientDetail({ patientId }: { patientId: string }) {
                         <dd><RecordId id={patient.wearable_id} /></dd>
                         <dt className="text-[var(--color-text-muted)]">Status</dt>
                         <dd>{wearable ? <Status label={labelize(wearable.status)} tone={statusTone(wearable.status)} /> : "—"}</dd>
-                        <dt className="text-[var(--color-text-muted)]">Path</dt>
-                        <dd>{wearable ? labelize(wearable.current_mode) : "—"}{wearable?.current_gateway_id && <> via <RecordId id={wearable.current_gateway_id} /></>}</dd>
+                        <dt className="text-[var(--color-text-muted)]">Connected through</dt>
+                        <dd>{wearable ? connectionLabel(wearable.current_mode) : "—"}{wearable?.current_gateway_id && <> via <RecordId id={wearable.current_gateway_id} /></>}</dd>
                         <dt className="text-[var(--color-text-muted)]">Last heard from</dt>
                         <dd>{formatAgo(wearable?.last_seen ?? null)}</dd>
                       </dl>
@@ -203,7 +205,7 @@ export function PatientDetail({ patientId }: { patientId: string }) {
                         if (wearableId && (await change("issue", () => data.org.issueWearable(patientId, wearableId), "Wearable issued: its data is now this patient's."))) setWearableId("");
                       }}
                     >
-                      <Field label="Issue a wearable" hint="Active wearables granted to your organisation and not issued to anyone.">
+                      <Field label="Issue a wearable" hint="Wearables not issued to anyone">
                         <Select value={wearableId} onChange={(e) => setWearableId(e.target.value)}>
                           <option value="">{issuable.length ? "Choose a wearable" : "No wearable free to issue"}</option>
                           {issuable.map((d) => (
@@ -232,7 +234,7 @@ export function PatientDetail({ patientId }: { patientId: string }) {
                   </tbody>
                 </Table>
               ) : (
-                <EmptyState title="No disorders recorded" description="Known conditions help the patient's doctor read their alerts." />
+                <EmptyState title="No disorders recorded" description="Known conditions help the doctor read alerts." />
               )}
               <Card className="p-4">
                 <form
@@ -267,18 +269,18 @@ export function PatientDetail({ patientId }: { patientId: string }) {
                       }
                     }}
                   >
-                    <Field label="Destination" hint="Who receives it, such as a referral hospital. Recorded with the export.">
+                    <Field label="Destination" hint="Who receives it, such as a referral hospital">
                       <TextInput value={destination} onChange={(e) => setDestination(e.target.value)} maxLength={500} />
                     </Field>
                     <Button type="submit" className="sm:mb-5" disabled={busy || !destination.trim()}>Export</Button>
                   </form>
-                  <p className="text-xs text-[var(--color-text-muted)]">The export holds the pseudonym, disorders and care and wearable history. It does not include the name, e-mail or ECG.</p>
+                  <p className="text-xs text-[var(--color-text-muted)]">Includes the pseudonym, disorders, and care and wearable history. Excludes the name, email and ECG.</p>
                 </Card>
               )}
 
-              <SectionTitle>History</SectionTitle>
-              <OrgAuditTable events={history} patients={patients} people={people} empty="Changes to this patient are logged here." />
-              {audit.length >= AUDIT_LIMIT && <p className="text-xs text-[var(--color-text-muted)]">Searched the newest {AUDIT_LIMIT} changes in your organisation only.</p>}
+              <SectionTitle actions={<DateRangePicker choice={range.choice} onChange={range.setChoice} />}>History</SectionTitle>
+              {audit.length >= AUDIT_LIMIT && <p className="text-sm text-[var(--color-text-muted)]">Searched the newest {AUDIT_LIMIT} changes in your organisation. Choose a shorter period to see older ones.</p>}
+              <OrgAuditTable events={history} patients={patients} people={people} empty={`No changes to this patient ${range.phrase}.`} />
             </section>
           );
         }}

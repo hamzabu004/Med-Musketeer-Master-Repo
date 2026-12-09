@@ -4,7 +4,7 @@ import { AuthCard } from "@/components/auth/auth-card";
 export default function InvitePage() {
   return (
     <AuthCard wide>
-      <h2 className="font-semibold">Using your invite code</h2>
+      <h2 className="font-medium">Using your invite code</h2>
       <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
         <li>Your administrator created your account and gave you an invite code. They see it only once, so keep it until you have signed in.</li>
         <li>

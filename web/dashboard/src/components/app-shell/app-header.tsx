@@ -21,9 +21,9 @@ export function AppHeader({
           onClick={onOpenNavigation}
           aria-label="Open navigation"
         >
-          <Menu size={19} strokeWidth={1.8} />
+          <Menu size={18} strokeWidth={1.5} />
         </button>
-        <h1 className="truncate text-lg font-semibold tracking-tight md:text-xl">{title}</h1>
+        <h1 className="truncate text-lg md:text-xl">{title}</h1>
       </div>
       <div className="flex items-center">
         {dataSource === "mock" && (

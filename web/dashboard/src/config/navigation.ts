@@ -23,7 +23,7 @@ export const navigationByRole: Record<Role, NavItem[]> = {
     { label: "Dashboard", href: "/system/dashboard", icon: LayoutDashboard },
     { label: "Organisations", href: "/system/organisations", icon: Building2 },
     { label: "Devices", href: "/system/devices", icon: MonitorCog },
-    { label: "Audit Log", href: "/system/audit", icon: ScrollText },
+    { label: "Audit log", href: "/system/audit", icon: ScrollText },
     { label: "Account", href: "/system/account", icon: UserCog },
   ],
   org_admin: [
@@ -32,7 +32,7 @@ export const navigationByRole: Record<Role, NavItem[]> = {
     { label: "Patients", href: "/org/patients", icon: CircleUserRound },
     { label: "Devices", href: "/org/devices", icon: MonitorCog },
     { label: "Gateways", href: "/org/gateways", icon: RadioTower },
-    { label: "Audit Log", href: "/org/audit", icon: ScrollText },
+    { label: "Audit log", href: "/org/audit", icon: ScrollText },
     { label: "Account", href: "/org/account", icon: UserCog },
   ],
   doctor: [
@@ -44,7 +44,7 @@ export const navigationByRole: Record<Role, NavItem[]> = {
   patient: [
     { label: "Dashboard", href: "/patient/dashboard", icon: LayoutDashboard },
     { label: "Alerts", href: "/patient/alerts", icon: Bell },
-    { label: "ECG Recordings", href: "/patient/ecg", icon: HeartPulse },
+    { label: "ECG recordings", href: "/patient/ecg", icon: HeartPulse },
     { label: "Account", href: "/patient/account", icon: UserCog },
   ],
 };

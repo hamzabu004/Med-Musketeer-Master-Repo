@@ -5,7 +5,7 @@ import { ApiError } from "@/api/errors";
 import type { Account, Alert, AuditEvent, Device, GatewayDetail, Me, NewAccount, OrgGateway, PatientSummary, Person, SegmentDetail } from "@/api/types";
 import type { Role } from "@/auth/roles";
 import { encodeSamples } from "@/lib/ecg";
-import type { AlertQuery, AttackTest, DataSource, RecordingRequest } from "../contracts";
+import type { AlertQuery, AttackTest, DataSource, ListQuery, RecordingRequest } from "../contracts";
 import { FS_HZ, seededRandom, syntheticEcg } from "./synthetic-ecg";
 import type { MockDevice, MockPatient, MockUser, World } from "./world";
 
@@ -27,6 +27,12 @@ const forbidden = () => new ApiError(403, "not allowed for this role", "not allo
 const notFound = (what: string) => new ApiError(404, `${what} not found`, `${what} not found`);
 const conflict = (message: string) => new ApiError(409, message, message);
 const invalid = (message: string) => new ApiError(422, message, message);
+
+/** The API's time window (app.db.Period): since inclusive, until exclusive, an empty window refused. */
+function within({ since, until }: ListQuery): (at: string) => boolean {
+  if (since && until && Date.parse(since) >= Date.parse(until)) throw invalid("since must be before until");
+  return (at) => (!since || Date.parse(at) >= Date.parse(since)) && (!until || Date.parse(at) < Date.parse(until));
+}
 
 /** Answers are copies, so a screen cannot change the world by editing what it got. */
 const copy = <T>(value: T): T => structuredClone(value);
@@ -97,9 +103,10 @@ export function createMockDataSource(world: World, principal: Principal, onChang
     };
   }
 
-  function alertsWhere(keep: (patientId: string) => boolean, { unacknowledged = false, limit = 200 }: AlertQuery): Alert[] {
+  function alertsWhere(keep: (patientId: string) => boolean, { unacknowledged = false, limit = 200, ...range }: AlertQuery): Alert[] {
+    const inWindow = within(range);
     return world.alerts
-      .filter((a) => keep(a.patient_id) && (!unacknowledged || a.acknowledged_at === null))
+      .filter((a) => keep(a.patient_id) && (!unacknowledged || a.acknowledged_at === null) && inWindow(a.created_at))
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .slice(0, limit)
       .map(alertView);
@@ -206,8 +213,10 @@ export function createMockDataSource(world: World, principal: Principal, onChang
     return d;
   }
 
-  const newest = (events: AuditEvent[], limit = 200) =>
-    [...events].sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
+  const newest = (events: AuditEvent[], { limit = 200, ...range }: ListQuery = {}) => {
+    const inWindow = within(range);
+    return events.filter((e) => inWindow(e.at)).sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
+  };
 
   // Gateways (app.gateways, D17): the org admin's own gateways; other organisations' wearables are counted, not named.
   const grantedToOrg = (deviceId: string) => world.grants.some((g) => g.device_id === deviceId && g.org_id === principal.org_id && g.revoked_at === null);
@@ -361,8 +370,12 @@ export function createMockDataSource(world: World, principal: Principal, onChang
           closeGrant(grantId);
           return grant;
         }, true),
-      audit: (limit) => answer(["system_admin"], () => newest(world.audit.filter((e) => e.scope === "registry"), limit)),
-      securityEvents: (limit = 200) => answer(["system_admin"], () => [...world.securityEvents].sort((a, b) => b.ts.localeCompare(a.ts)).slice(0, limit)),
+      audit: (query) => answer(["system_admin"], () => newest(world.audit.filter((e) => e.scope === "registry"), query)),
+      securityEvents: ({ limit = 200, ...range } = {}) =>
+        answer(["system_admin"], () => {
+          const inWindow = within(range);
+          return world.securityEvents.filter((e) => inWindow(e.ts)).sort((a, b) => b.ts.localeCompare(a.ts)).slice(0, limit);
+        }),
       revocation: () =>
         answer(["system_admin"], () => {
           const { version, published_at } = world.revocation;
@@ -496,7 +509,7 @@ export function createMockDataSource(world: World, principal: Principal, onChang
             ecg_included: false,
           };
         }, true),
-      audit: (limit) => answer(["org_admin"], () => newest(world.audit.filter((e) => e.org_id === principal.org_id), limit)),
+      audit: (query) => answer(["org_admin"], () => newest(world.audit.filter((e) => e.org_id === principal.org_id), query)),
     },
 
     gateways: {
@@ -519,19 +532,21 @@ export function createMockDataSource(world: World, principal: Principal, onChang
               patient_id: world.wearableAssignments.find((a) => a.device_id === w.device_id && a.unassigned_at === null)?.patient_id ?? null,
             })),
         })),
-      connectivity: (gatewayId, limit = 200) =>
+      connectivity: (gatewayId, { limit = 200, ...range } = {}) =>
         answer(["org_admin"], () => {
           gatewayInScope(gatewayId);
+          const inWindow = within(range);
           return world.connectivity
-            .filter((e) => e.gateway_id === gatewayId && (e.device_id === gatewayId || grantedToOrg(e.device_id)))
+            .filter((e) => e.gateway_id === gatewayId && (e.device_id === gatewayId || grantedToOrg(e.device_id)) && inWindow(e.at))
             .sort((a, b) => b.at.localeCompare(a.at))
             .slice(0, limit)
             .map(({ gateway_id: _gateway, ...e }) => ({ ...e, device_type: device(e.device_id).type }));
         }),
-      alerts: (gatewayId, limit = 200) =>
+      alerts: (gatewayId, { limit = 200, ...range } = {}) =>
         answer(["org_admin"], () => {
           gatewayInScope(gatewayId);
-          return gatewayAlerts(gatewayId).slice(0, limit).map((a) => ({ at: a.created_at, device_id: a.device_id, patient_id: a.patient_id }));
+          const inWindow = within(range);
+          return gatewayAlerts(gatewayId).filter((a) => inWindow(a.created_at)).slice(0, limit).map((a) => ({ at: a.created_at, device_id: a.device_id, patient_id: a.patient_id }));
         }),
     },
 
@@ -617,11 +632,12 @@ export function createMockDataSource(world: World, principal: Principal, onChang
           Object.assign(alert, { acknowledged_by: principal.user_id, acknowledged_at: now() });
           return alertView(alert);
         }, true),
-      segments: (patientId, limit = 200) =>
+      segments: (patientId, { limit = 200, ...range } = {}) =>
         answer(["doctor", "patient"], () => {
           patientInScope(patientId);
+          const inWindow = within(range);
           return world.segments
-            .filter((s) => s.patient_id === patientId)
+            .filter((s) => s.patient_id === patientId && inWindow(s.started_at))
             .sort((a, b) => b.started_at.localeCompare(a.started_at))
             .slice(0, limit)
             .map(({ signal: _signal, attested_by: _attested, ...segment }) => segment);

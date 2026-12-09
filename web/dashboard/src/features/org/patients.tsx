@@ -40,7 +40,7 @@ export function Patients() {
 
   return (
     <section className="mx-auto max-w-7xl space-y-5">
-      <PageIntro title="Patients" description="Every patient of your organisation, with their doctor and wearable. Create a patient on the Accounts page." />
+      <PageIntro title="Patients" description="Your organisation's patients. Create new patients on the Accounts page." />
       <div className="grid gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 sm:grid-cols-2 lg:max-w-2xl">
         <Field label="Search">
           <TextInput value={filter.query} onChange={(e) => setFilter({ ...filter, query: e.target.value })} placeholder="Pseudonym or name" />
@@ -76,7 +76,7 @@ export function Patients() {
                 </tbody>
               </Table>
             ) : (
-              <EmptyState title="No patients match" description="Change the search or the filter. New patients are created on the Accounts page." />
+              <EmptyState title="No patients match" description="Try a different search or filter." />
             )}
           </>
         )}

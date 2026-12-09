@@ -211,6 +211,35 @@ def test_a_doctor_acknowledges_an_alert_once(make_client, world):
     assert doctor.get("/alerts?unacknowledged=true").json() == []
 
 
+def test_lists_keep_to_the_time_window(make_client, admin, world):
+    """since is inclusive, until exclusive, either end may be left open; an empty window is refused."""
+    doctor = make_client(world.a.doctor)
+    long_ago, far_ahead = "2000-01-01T00:00:00Z", "2999-01-01T00:00:00Z"
+    alert = [str(world.a.alert)]
+    assert [a["alert_id"] for a in doctor.get("/alerts", params={"since": long_ago}).json()] == alert
+    assert [a["alert_id"] for a in doctor.get("/alerts", params={"since": long_ago, "until": far_ahead}).json()] == alert
+    assert doctor.get("/alerts", params={"since": far_ahead}).json() == []
+    assert doctor.get("/alerts", params={"until": long_ago}).json() == []
+    assert doctor.get(f"/patients/{world.a.patient_id}/alerts", params={"since": far_ahead}).json() == []
+    assert doctor.get(f"/patients/{world.a.patient_id}/segments", params={"since": far_ahead}).json() == []
+    assert len(doctor.get(f"/patients/{world.a.patient_id}/segments", params={"until": far_ahead}).json()) >= 1
+
+    admin.post(f"/patients/{world.a.patient_id}/disorders", json={"disorder": "atrial fibrillation"})
+    assert admin.get("/audit", params={"since": long_ago}).json()
+    assert admin.get("/audit", params={"since": far_ahead}).json() == []
+
+    assert len(admin.get(f"/gateways/{world.a.gateway}/alerts", params={"since": long_ago}).json()) >= 1
+    for path in (f"/gateways/{world.a.gateway}/alerts", f"/gateways/{world.a.gateway}/connectivity"):
+        assert admin.get(path, params={"since": far_ahead}).json() == []
+    system = make_client(world.system_admin)
+    assert system.get("/admin/audit", params={"since": long_ago}).json() == system.get("/admin/audit").json()
+    for path in ("/admin/audit", "/admin/security-events"):
+        assert system.get(path, params={"since": far_ahead}).json() == []
+
+    refused = doctor.get("/alerts", params={"since": far_ahead, "until": long_ago})
+    assert refused.status_code == 422 and refused.json()["detail"] == "since must be before until"
+
+
 def test_a_segment_comes_with_its_samples_and_classification(make_client, world):
     segment = make_client(world.a.patient).get(f"/segments/{world.a.segment}").json()
     assert segment["chunks"] == [{"seq": 0, "ts": segment["chunks"][0]["ts"], "n_samples": 2,

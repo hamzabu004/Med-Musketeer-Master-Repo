@@ -70,9 +70,15 @@ export interface RecordingRequest {
   segment_id: string | null;
 }
 
-export interface AlertQuery {
-  unacknowledged?: boolean;
+/** A list's size and time window: `since` inclusive, `until` exclusive, both ISO 8601 with offset. */
+export interface ListQuery {
   limit?: number;
+  since?: string;
+  until?: string;
+}
+
+export interface AlertQuery extends ListQuery {
+  unacknowledged?: boolean;
 }
 
 export interface DataSource {
@@ -101,8 +107,8 @@ export interface DataSource {
     grants(deviceId: string): Promise<Grant[]>;
     grantDevice(deviceId: string, orgId: string): Promise<Grant>;
     revokeGrant(grantId: string): Promise<Grant>;
-    audit(limit?: number): Promise<AuditEvent[]>;
-    securityEvents(limit?: number): Promise<SecurityEvent[]>;
+    audit(query?: ListQuery): Promise<AuditEvent[]>;
+    securityEvents(query?: ListQuery): Promise<SecurityEvent[]>;
     /** The wearable revocation list (D16): its version, what EMQX holds, and the active gateways
      * that have not reported the published version. */
     revocation(): Promise<RevocationStatus>;
@@ -126,7 +132,7 @@ export interface DataSource {
     returnWearable(patientId: string): Promise<WearableAssignment>;
     recordDisorder(patientId: string, disorder: string): Promise<Disorder>;
     exportPatient(patientId: string, destination: string): Promise<PatientExport>;
-    audit(limit?: number): Promise<AuditEvent[]>;
+    audit(query?: ListQuery): Promise<AuditEvent[]>;
   };
 
   /** Org admin: the gateways granted to the organisation (D17). Alerts are their times only (D9). */
@@ -134,8 +140,8 @@ export interface DataSource {
     list(): Promise<OrgGateway[]>;
     detail(gatewayId: string): Promise<GatewayDetail>;
     /** The gateway's connections and its wearables' presence through it, newest first. */
-    connectivity(gatewayId: string, limit?: number): Promise<ConnectivityEvent[]>;
-    alerts(gatewayId: string, limit?: number): Promise<GatewayAlert[]>;
+    connectivity(gatewayId: string, query?: ListQuery): Promise<ConnectivityEvent[]>;
+    alerts(gatewayId: string, query?: ListQuery): Promise<GatewayAlert[]>;
   };
 
   /** Org admin (whole organisation) and doctor (own patients). */
@@ -149,7 +155,7 @@ export interface DataSource {
     alerts(query?: AlertQuery): Promise<Alert[]>;
     patientAlerts(patientId: string, query?: AlertQuery): Promise<Alert[]>;
     acknowledge(alertId: string): Promise<Alert>;
-    segments(patientId: string, limit?: number): Promise<Segment[]>;
+    segments(patientId: string, query?: ListQuery): Promise<Segment[]>;
     segment(segmentId: string): Promise<SegmentDetail>;
   };
 

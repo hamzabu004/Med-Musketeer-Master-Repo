@@ -47,10 +47,10 @@ export function SegmentStrip({ segment }: { segment: SegmentDetail }) {
           </tbody>
         </Table>
       ) : (
-        <EmptyState title="Not classified" description="No model has classified this segment." />
+        <EmptyState title="Not classified" description="This recording has not been classified yet." />
       )}
       <p className="text-xs text-[var(--color-text-muted)]">
-        The wearable screens each segment (normal or abnormal); the gateway, or on the mobile path the cloud, then names the beat class. Model output is a research aid, not a diagnosis.
+        Classifications are a research aid, not a diagnosis.
       </p>
     </div>
   );

@@ -16,6 +16,11 @@ const NAMES: Record<string, string> = {
   x509_mtls: "Certificate (mTLS)",
 };
 
+/** How a wearable reaches the cloud: through a fixed gateway, or through the patient's phone. */
+export function connectionLabel(mode: string | null | undefined): string {
+  return mode === "fixed" ? "Gateway" : mode === "mobile" ? "Phone" : mode ? labelize(mode) : "Not known yet";
+}
+
 export const deviceTypeLabels: Record<string, string> = { wearable: "Wearable", fixed_gateway: "Fixed gateway" };
 
 export function deviceType(value: string): string {

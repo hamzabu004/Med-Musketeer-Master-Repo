@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useData } from "@/auth/session";
 import { Metric, SectionTitle } from "@/components/ui/metric";
 import { Loaded } from "@/components/ui/page-state";
+import { DEFAULT_RANGE, rangeQuery } from "@/components/ui/date-range";
 import { PageIntro } from "@/components/ui/page-intro";
-import { formatAgo, formatDateTime } from "@/lib/date-time";
+import { formatAgo } from "@/lib/date-time";
 import { useResource } from "@/lib/use-resource";
 import { AuditTable } from "./audit-table";
 
@@ -18,7 +19,7 @@ export function SystemDashboard() {
       const [organisations, devices, audit, revocation] = await Promise.all([
         data.registry.organisations(),
         data.registry.devices(),
-        data.registry.audit(5),
+        data.registry.audit({ limit: 5, ...rangeQuery(DEFAULT_RANGE) }),
         data.registry.revocation(),
       ]);
       return { organisations, devices, audit, revocation };
@@ -28,9 +29,9 @@ export function SystemDashboard() {
 
   return (
     <section className="mx-auto max-w-7xl space-y-5">
-      <PageIntro title="Dashboard" description="The registry at a glance. The system administrator sees devices and organisations, never patient data. How devices are doing is for the organisation they are granted to." />
+      <PageIntro title="Dashboard" description="Organisations and devices at a glance" />
       <Loaded resource={resource} label="Loading the registry">
-        {({ organisations, devices, audit, revocation }, { fetchedAt }) => {
+        {({ organisations, devices, audit, revocation }) => {
           const count = (status: string) => devices.filter((d) => d.status === status).length;
           return (
             <>
@@ -41,7 +42,7 @@ export function SystemDashboard() {
                   detail={`${organisations.filter((o) => o.status === "suspended").length} suspended`}
                 />
                 <Metric label="Active devices" value={count("active")} detail={`${plural(devices.filter((d) => d.type === "fixed_gateway").length, "gateway")}, ${plural(devices.filter((d) => d.type === "wearable").length, "wearable")} in all`} />
-                <Metric label="Pending activation" value={count("pending")} detail="Registered, waiting for a credential or activation" />
+                <Metric label="Pending activation" value={count("pending")} detail="Waiting for activation" />
                 <Metric label="Suspended or revoked" value={count("suspended") + count("revoked")} detail={`${count("suspended")} suspended, ${count("revoked")} revoked`} />
                 <Metric
                   label="Wearable revocation list"
@@ -54,8 +55,7 @@ export function SystemDashboard() {
               <SectionTitle actions={<Link className="text-sm text-[var(--color-info)] underline" href="/system/audit">Full audit log</Link>}>
                 Latest registry changes
               </SectionTitle>
-              <AuditTable events={audit} organisations={organisations} />
-              <p className="text-xs text-[var(--color-text-muted)]">Loaded {formatDateTime(new Date(fetchedAt).toISOString())}.</p>
+              <AuditTable events={audit} organisations={organisations} empty="No changes in the last 7 days." />
             </>
           );
         }}

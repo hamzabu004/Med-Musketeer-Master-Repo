@@ -23,7 +23,7 @@ function NavigationLinks({
   onNavigate?: () => void;
 }) {
   return (
-    <nav className="flex-1 space-y-1 p-2" aria-label="Main navigation">
+    <nav className="flex-1 space-y-0.5 p-2" aria-label="Main navigation">
       {navigationByRole[role].map((item) => {
         const active = isWithin(pathname, item.href);
         const Icon = item.icon;
@@ -35,13 +35,13 @@ function NavigationLinks({
             aria-current={active ? "page" : undefined}
             onClick={onNavigate}
             className={cn(
-              "flex h-10 items-center gap-3 rounded-[var(--radius-sm)] px-3 text-sm transition-colors",
+              "flex h-9 items-center gap-3 rounded-[var(--radius-sm)] px-3 text-sm transition-colors",
               active
-                ? "bg-[var(--color-accent)] text-[var(--color-on-accent)]"
+                ? "bg-[var(--color-nav-hover)] font-medium text-[var(--color-on-brand)] shadow-[inset_2px_0_0_var(--color-accent)]"
                 : "text-[var(--color-nav-text)] hover:bg-[var(--color-nav-hover)] hover:text-[var(--color-on-brand)]",
             )}
           >
-            <Icon size={18} strokeWidth={1.8} aria-hidden />
+            <Icon size={18} strokeWidth={1.5} aria-hidden />
             {!collapsed && <span>{item.label}</span>}
           </Link>
         );
@@ -93,16 +93,16 @@ export function Sidebar({
       >
         <div className="flex h-16 items-center gap-3 border-b border-[var(--color-nav-border)] px-4">
           <BrandLogo size={28} />
-          {!collapsed && <span className="font-semibold">MedMusketeer</span>}
+          {!collapsed && <span className="font-medium">MedMusketeer</span>}
         </div>
         <NavigationLinks role={role} pathname={pathname} collapsed={collapsed} />
         <button
           type="button"
           onClick={toggle}
-          className="m-2 flex h-10 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-nav-border)] text-[var(--color-nav-text)] hover:bg-[var(--color-nav-hover)]"
+          className="m-2 flex h-9 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-nav-border)] text-[var(--color-nav-text)] hover:bg-[var(--color-nav-hover)]"
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
-          {collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+          {collapsed ? <ChevronRight size={18} strokeWidth={1.5} /> : <ChevronLeft size={18} strokeWidth={1.5} />}
         </button>
       </aside>
 
@@ -114,17 +114,17 @@ export function Sidebar({
             aria-label="Close navigation"
             onClick={onMobileClose}
           />
-          <aside className="relative flex h-full w-[min(19rem,86vw)] flex-col bg-[var(--color-brand)] text-[var(--color-on-brand)] [box-shadow:var(--shadow-hard)]">
+          <aside className="relative flex h-full w-[min(19rem,86vw)] flex-col bg-[var(--color-brand)] text-[var(--color-on-brand)] [box-shadow:var(--shadow-raised)]">
             <div className="flex h-16 items-center gap-3 border-b border-[var(--color-nav-border)] px-4">
               <BrandLogo size={28} />
-              <span className="font-semibold">MedMusketeer</span>
+              <span className="font-medium">MedMusketeer</span>
               <button
                 type="button"
                 className="ml-auto inline-flex size-9 items-center justify-center rounded-[var(--radius-sm)] hover:bg-[var(--color-nav-hover)]"
                 onClick={onMobileClose}
                 aria-label="Close navigation"
               >
-                <X size={19} strokeWidth={1.8} />
+                <X size={18} strokeWidth={1.5} />
               </button>
             </div>
             <NavigationLinks role={role} pathname={pathname} onNavigate={onMobileClose} />

@@ -9,7 +9,7 @@ export function SessionProblem({ title, message }: { title: string; message: str
   return (
     <div role="alert" className="space-y-4">
       <div>
-        <h2 className="font-semibold">{title}</h2>
+        <h2 className="font-medium">{title}</h2>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">{message}</p>
       </div>
       <div className="flex gap-2">

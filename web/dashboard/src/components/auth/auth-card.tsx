@@ -10,7 +10,7 @@ export function AuthCard({ children, wide = false }: { children: React.ReactNode
         <div className="mb-6 flex items-center gap-3">
           <BrandLogo size={44} />
           <div>
-            <h1 className="text-xl font-semibold">MedMusketeer</h1>
+            <h1 className="text-xl font-medium">MedMusketeer</h1>
             <p className="text-xs text-[var(--color-text-muted)]">Clinical monitoring</p>
           </div>
         </div>

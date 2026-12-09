@@ -46,7 +46,7 @@ export function OrgGateways() {
     <section className="mx-auto max-w-7xl space-y-5">
       <PageIntro
         title="Gateways"
-        description="The fixed gateways granted to your organisation: whether each is connected to the cloud and for how long, the wearables on it, and when alerts came through it. What an alert said is for the patient's doctor."
+        description="Gateways granted to your organisation and whether they are online"
       />
       <Loaded resource={resource} label="Loading gateways">
         {(gateways: OrgGateway[]) => gateways.length ? (
@@ -84,12 +84,9 @@ export function OrgGateways() {
                 ))}
               </tbody>
             </Table>
-            <p className="text-xs text-[var(--color-text-muted)]">
-              &quot;Connection&quot; is the gateway&apos;s session with the cloud, logged when it connects or drops. While a gateway is offline it keeps monitoring its wearables locally; its wearables are not counted as connected until it is back.
-            </p>
           </>
         ) : (
-          <EmptyState title="No gateways" description="The system administrator has not granted any fixed gateway to your organisation yet." />
+          <EmptyState title="No gateways" description="No gateways have been granted to your organisation yet." />
         )}
       </Loaded>
     </section>

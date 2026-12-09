@@ -8,7 +8,7 @@ import { Loaded } from "@/components/ui/page-state";
 import { PageIntro } from "@/components/ui/page-intro";
 import { Table, Td, THead, Tr } from "@/components/ui/table";
 import { formatAgo } from "@/lib/date-time";
-import { labelize } from "@/lib/labels";
+import { connectionLabel, labelize } from "@/lib/labels";
 import { loadPeople, NAMES_UNAVAILABLE } from "@/lib/people";
 import { useResource } from "@/lib/use-resource";
 import { useCareNames } from "./care-context";
@@ -24,7 +24,7 @@ export function DoctorPatients() {
 
   return (
     <section className="mx-auto max-w-7xl space-y-5">
-      <PageIntro title="Patients" description="The patients you care for. The organisation administrator assigns patients to you." />
+      <PageIntro title="Patients" description="Patients assigned to you" />
       <Loaded resource={resource} label="Loading your patients">
         {({ patients, devices, open, people, named }) => <List patients={patients} devices={devices} open={open} people={people} named={named} />}
       </Loaded>
@@ -40,12 +40,12 @@ function List({ patients, devices, open, people, named }: {
   named: boolean;
 }) {
   const names = useCareNames(patients, people);
-  if (!patients.length) return <EmptyState title="No patients yet" description="Patients appear here once the organisation administrator assigns them to you." />;
+  if (!patients.length) return <EmptyState title="No patients yet" description="Patients will appear here once they are assigned to you." />;
   return (
     <>
       {!named && <p className="text-xs text-[var(--color-text-muted)]">{NAMES_UNAVAILABLE}</p>}
       <Table label="Patients" minWidth={760}>
-        <THead columns={["Pseudonym", "Name", "Unacknowledged alerts", "Wearable path", "Last heard from"]} />
+        <THead columns={["Pseudonym", "Name", "Unacknowledged alerts", "Connected through", "Last heard from"]} />
         <tbody>
           {patients.map((p) => {
             const wearable = devices.find((d) => d.device_id === p.wearable_id);
@@ -54,8 +54,8 @@ function List({ patients, devices, open, people, named }: {
               <Tr key={p.patient_id}>
                 <Td><Link href={`/doctor/patients/${p.patient_id}`} className="font-medium text-[var(--color-info)] underline-offset-2 hover:underline">{p.pseudonym}</Link></Td>
                 <Td>{names.patientName(p) ?? "—"}</Td>
-                <Td className={count ? "font-semibold text-[var(--color-critical)]" : "text-[var(--color-text-muted)]"}>{count}</Td>
-                <Td>{wearable ? labelize(wearable.current_mode) : <span className="text-[var(--color-text-muted)]">No wearable</span>}</Td>
+                <Td className={count ? "font-medium text-[var(--color-critical)]" : "text-[var(--color-text-muted)]"}>{count}</Td>
+                <Td>{wearable ? connectionLabel(wearable.current_mode) : <span className="text-[var(--color-text-muted)]">No wearable</span>}</Td>
                 <Td>{wearable ? formatAgo(wearable.last_seen) : "—"}</Td>
               </Tr>
             );

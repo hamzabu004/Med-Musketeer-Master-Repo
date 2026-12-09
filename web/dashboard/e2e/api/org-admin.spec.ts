@@ -22,7 +22,7 @@ test("a patient from account to export, a doctor disabled, and the patient's fir
   await page.getByRole("button", { name: "Create" }).click();
   const code = (await page.locator("code").textContent())!.trim();
   expect(code).toMatch(/^[A-Z0-9]{6,}$/);
-  await page.getByRole("button", { name: "I have passed it on" }).click();
+  await page.getByRole("button", { name: "Copied" }).click();
 
   // A doctor created and disabled in the same run, so the seeded doctors stay as they are.
   await page.getByLabel("Role").first().selectOption("doctor");
@@ -30,7 +30,7 @@ test("a patient from account to export, a doctor disabled, and the patient's fir
   await page.getByLabel("Family name").fill(`Doctor${stamp}`);
   await page.getByLabel("E-mail").fill(`doctor${stamp}@e2e.example`);
   await page.getByRole("button", { name: "Create" }).click();
-  await page.getByRole("button", { name: "I have passed it on" }).click();
+  await page.getByRole("button", { name: "Copied" }).click();
   const doctorRow = page.getByRole("row", { name: new RegExp(`Doctor${stamp}`) });
   await doctorRow.getByRole("button", { name: "Disable" }).click();
   await expect(page.getByRole("dialog")).toContainText("no patients at the moment");

@@ -10,7 +10,7 @@ test.describe("doctor", () => {
   test("opens an alert's ECG, acknowledges it, and it leaves the inbox", async ({ page }) => {
     await page.goto("/doctor/alerts");
     const inbox = page.getByRole("table", { name: "Alerts" });
-    await expect(inbox.getByRole("row")).toHaveCount(4); // header + 3 unacknowledged (V, S, F)
+    await expect(inbox.getByRole("row").filter({ hasNot: page.getByRole("rowheader") })).toHaveCount(4); // header + 3 unacknowledged, day headings left out (V, S, F)
     await inbox.getByRole("row", { name: /Ventricular ectopic/ }).getByRole("link").first().click();
 
     await expect(page.getByRole("heading", { name: "Ventricular ectopic (V)" })).toBeVisible();
@@ -20,7 +20,7 @@ test.describe("doctor", () => {
     await expect(page.getByText("Acknowledged by You")).toBeVisible();
 
     await page.goto("/doctor/alerts");
-    await expect(inbox.getByRole("row")).toHaveCount(3);
+    await expect(inbox.getByRole("row").filter({ hasNot: page.getByRole("rowheader") })).toHaveCount(3);
     await page.getByLabel("Show").selectOption("all");
     await expect(inbox.getByText("You, just now")).toBeVisible();
   });
@@ -60,7 +60,7 @@ test.describe("doctor", () => {
     await page.getByRole("link", { name: "P-1001" }).click();
     await expect(page.getByRole("heading", { name: "P-1001" })).toBeVisible();
     await expectFitsViewport(page);
-    await page.getByRole("table", { name: "ECG segments" }).getByRole("link").first().click();
+    await page.getByRole("table", { name: "ECG recordings" }).getByRole("link").first().click();
     await expect(page.getByRole("figure")).toBeVisible();
     await expectFitsViewport(page);
   });
@@ -77,12 +77,13 @@ test.describe("patient", () => {
     await expect(page.getByText("not a medical device")).toBeVisible();
     await page.goto("/patient/alerts");
     const alerts = page.getByRole("table", { name: "Alerts" });
-    await expect(alerts.getByRole("row")).toHaveCount(4); // their 3 alerts
+    await expect(alerts.getByRole("row").filter({ hasText: "Confidence" })).toHaveCount(3); // their 3 alerts
+    await expect(alerts.getByRole("rowheader").first()).toContainText(/Today|Yesterday/); // grouped by day
     await expect(page.getByRole("button", { name: "Acknowledge" })).toHaveCount(0);
     await expect(alerts.getByText(/Sarah Ahmed, /).first()).toBeVisible(); // acknowledged by their doctor
 
     await page.goto("/patient/ecg");
-    await expect(page.getByRole("table", { name: "ECG segments" }).getByRole("row")).toHaveCount(5); // 3 alert segments + 1 recording
+    await expect(page.getByRole("table", { name: "ECG recordings" }).getByRole("row").filter({ hasNot: page.getByRole("rowheader") })).toHaveCount(5); // 3 alert segments + 1 recording
     await page.getByRole("row", { name: /On-demand recording/ }).getByRole("link").click();
     await expect(page.getByRole("img", { name: /30\.0 s at 360 Hz/ })).toBeVisible();
 

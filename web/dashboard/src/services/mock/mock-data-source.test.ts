@@ -150,7 +150,7 @@ describe("sample data, org admin (Phase 5)", () => {
 
     const record = await admin.org.exportPatient(patientId("P-1003"), "City Hospital");
     expect(record.wearable_assignments.map((w) => w.device_id)).toEqual([issued]);
-    const [logged] = await admin.org.audit(1);
+    const [logged] = await admin.org.audit({ limit: 1 });
     expect(logged).toMatchObject({ action: "patient.exported", target_id: patientId("P-1003"), details: { destination: "City Hospital" } });
   });
 
@@ -295,5 +295,31 @@ describe("sample data, gateways (D17)", () => {
     const alerts = await as("orgadmin").gateways.alerts(gatewayOf(devHospital()));
     expect(alerts).toHaveLength(3); // P-1001's, on the fixed path; P-1002's came over the mobile path
     for (const alert of alerts) expect(Object.keys(alert).sort()).toEqual(["at", "device_id", "patient_id"]);
+  });
+});
+
+describe("sample data, time windows (app.db.Period)", () => {
+  it("keep since inclusive and until exclusive, and refuse an empty window", async () => {
+    const doctor = as("doctor1");
+    const all = await doctor.care.alerts();
+    const newest = all[0].created_at;
+    expect((await doctor.care.alerts({ since: newest })).map((a) => a.alert_id)).toEqual([all[0].alert_id]);
+    expect((await doctor.care.alerts({ until: newest })).map((a) => a.alert_id)).not.toContain(all[0].alert_id);
+    expect(await doctor.care.alerts({ since: "2999-01-01T00:00:00Z" })).toEqual([]);
+    expect(await statusOf(doctor.care.alerts({ since: "2026-10-25T00:00:00Z", until: "2026-10-24T00:00:00Z" }))).toBe(422);
+  });
+
+  it("apply to ECG recordings, audit logs, security events and gateway logs", async () => {
+    const far = { since: "2999-01-01T00:00:00Z" };
+    const doctor = as("doctor1");
+    const [patient] = await doctor.patients();
+    expect((await doctor.care.segments(patient.patient_id)).length).toBeGreaterThan(0);
+    expect(await doctor.care.segments(patient.patient_id, far)).toEqual([]);
+    expect(await as("orgadmin").org.audit(far)).toEqual([]);
+    expect(await as("sysadmin").registry.audit(far)).toEqual([]);
+    expect(await as("sysadmin").registry.securityEvents(far)).toEqual([]);
+    const [gateway] = await as("orgadmin").gateways.list();
+    expect(await as("orgadmin").gateways.connectivity(gateway.device_id, far)).toEqual([]);
+    expect(await as("orgadmin").gateways.alerts(gateway.device_id, far)).toEqual([]);
   });
 });

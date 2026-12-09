@@ -124,8 +124,10 @@ async function load(): Promise<SessionState> {
     return await (dataSource === "mock" ? loadSample() : loadApi());
   } catch (error) {
     if (error instanceof ApiError && error.status === 503) {
-      // e.g. "authentication is not configured": no ZITADEL config, or no dashboard app (DASHBOARD_ORIGINS)
-      return { status: "error", message: `Sign-in is unavailable: the server answered "${error.message}".` };
+      // e.g. "authentication is not configured": no ZITADEL config, or no dashboard app (DASHBOARD_ORIGINS).
+      // The server's words are for whoever runs it, so they go to the console, not the page.
+      console.warn(`Sign-in unavailable: ${error.message}`);
+      return { status: "error", message: "Sign-in is not set up on the server yet. Ask the system administrator." };
     }
     return { status: "error", message: userMessage(error) };
   }

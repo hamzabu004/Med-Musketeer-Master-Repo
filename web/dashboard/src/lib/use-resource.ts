@@ -12,8 +12,10 @@ export type Resource<T> = { reload: () => void } & (
 type Result<T> = { key: string; version: number } & ({ ok: true; data: T; fetchedAt: number } | { ok: false; error: unknown });
 
 /** Loads data for a screen and reloads it on demand (after a change). While a reload runs, the
- * previous data stays on screen; when `deps` change (another record), it shows loading again. */
-export function useResource<T>(load: () => Promise<T>, deps: readonly unknown[]): Resource<T> {
+ * previous data stays on screen; when `deps` change (another record), it shows loading again,
+ * unless `keep` is set: then the previous data stays until the new data arrives (another period
+ * of the same list, where the page should not blank out). */
+export function useResource<T>(load: () => Promise<T>, deps: readonly unknown[], { keep = false }: { keep?: boolean } = {}): Resource<T> {
   const key = JSON.stringify(deps);
   const [version, setVersion] = useState(0);
   const [result, setResult] = useState<Result<T> | null>(null);
@@ -35,6 +37,9 @@ export function useResource<T>(load: () => Promise<T>, deps: readonly unknown[])
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);
 
+  if (result && result.key !== key && keep && result.ok) {
+    return { status: "ready", data: result.data, reload, refreshing: true, fetchedAt: result.fetchedAt };
+  }
   if (!result || result.key !== key) return { status: "loading", reload };
   if (!result.ok) return result.version === version ? { status: "error", error: result.error, reload } : { status: "loading", reload };
   return { status: "ready", data: result.data, reload, refreshing: result.version !== version, fetchedAt: result.fetchedAt };

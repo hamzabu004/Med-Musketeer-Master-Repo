@@ -52,7 +52,7 @@ function CreateAccount({ role, onRole, onCreated }: { role: Role; onRole: (role:
 
   return (
     <Card className="space-y-3 p-4">
-      <h3 className="font-semibold">New account</h3>
+      <h3 className="font-medium">New account</h3>
       <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Role">
           <Select value={role} onChange={(e) => onRole(e.target.value as Role)}>
@@ -66,11 +66,11 @@ function CreateAccount({ role, onRole, onCreated }: { role: Role; onRole: (role:
         <Field label="Family name">
           <TextInput value={form.family_name} onChange={(e) => setForm({ ...form, family_name: e.target.value })} required maxLength={200} />
         </Field>
-        <Field label="E-mail" hint="Also their user name at sign-in.">
+        <Field label="E-mail" hint="Used to sign in">
           <TextInput type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required maxLength={254} />
         </Field>
         {patient && (
-          <Field label="Pseudonym" hint="How clinical records name the patient, such as P-1004. Unique in your organisation.">
+          <Field label="Pseudonym" hint="How records name the patient, such as P-1004">
             <TextInput value={form.pseudonym} onChange={(e) => setForm({ ...form, pseudonym: e.target.value })} required maxLength={64} spellCheck={false} />
           </Field>
         )}
@@ -81,7 +81,7 @@ function CreateAccount({ role, onRole, onCreated }: { role: Role; onRole: (role:
         </div>
       </form>
       <p className="text-xs text-[var(--color-text-muted)]">
-        The account gets a one-time invite code; they redeem it at sign-in and choose a password. Organisation administrators are created by the system administrator.
+        They get a one-time invite code to set up their sign-in.
       </p>
       <Notice notice={notice} />
     </Card>
@@ -132,7 +132,7 @@ export function Accounts() {
 
   return (
     <section className="mx-auto max-w-7xl space-y-5">
-      <PageIntro title="Accounts" description="Doctors and patients of your organisation, and its administrators. Accounts are created here and disabled here; names and passwords live in the identity provider." />
+      <PageIntro title="Accounts" description="Doctors, patients and administrators in your organisation" />
       {invite ? (
         <OneTimeCode code={invite.account.invite_code} recipient={invite.recipient} onDone={() => setInvite(null)} />
       ) : (
@@ -203,7 +203,7 @@ export function Accounts() {
                   </tbody>
                 </Table>
               ) : (
-                <EmptyState title="No accounts match" description="Change the filters, or create an account above." />
+                <EmptyState title="No accounts match" description="Try different filters, or create an account above." />
               )}
             </>
           );

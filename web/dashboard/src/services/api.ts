@@ -34,8 +34,8 @@ export function createApiDataSource(http: Http): DataSource {
       grants: (deviceId) => get(`/admin/devices/${id(deviceId)}/grants`),
       grantDevice: (deviceId, orgId) => post(`/admin/devices/${id(deviceId)}/grants`, { org_id: orgId }),
       revokeGrant: (grantId) => post(`/admin/grants/${id(grantId)}/revoke`),
-      audit: (limit) => get("/admin/audit", { limit }),
-      securityEvents: (limit) => get("/admin/security-events", { limit }),
+      audit: (query = {}) => get("/admin/audit", { ...query }),
+      securityEvents: (query = {}) => get("/admin/security-events", { ...query }),
       revocation: () => get("/admin/revocation"),
     },
 
@@ -61,14 +61,14 @@ export function createApiDataSource(http: Http): DataSource {
       returnWearable: (patientId) => http("DELETE", `/patients/${id(patientId)}/wearable`),
       recordDisorder: (patientId, disorder) => post(`/patients/${id(patientId)}/disorders`, { disorder }),
       exportPatient: (patientId, destination) => post(`/patients/${id(patientId)}/exports`, { destination }),
-      audit: (limit) => get("/audit", { limit }),
+      audit: (query = {}) => get("/audit", { ...query }),
     },
 
     gateways: {
       list: () => get("/gateways"),
       detail: (gatewayId) => get(`/gateways/${id(gatewayId)}`),
-      connectivity: (gatewayId, limit) => get(`/gateways/${id(gatewayId)}/connectivity`, { limit }),
-      alerts: (gatewayId, limit) => get(`/gateways/${id(gatewayId)}/alerts`, { limit }),
+      connectivity: (gatewayId, query = {}) => get(`/gateways/${id(gatewayId)}/connectivity`, { ...query }),
+      alerts: (gatewayId, query = {}) => get(`/gateways/${id(gatewayId)}/alerts`, { ...query }),
     },
 
     patients: () => get("/patients"),
@@ -79,7 +79,7 @@ export function createApiDataSource(http: Http): DataSource {
       alerts: (query = {}) => get("/alerts", { ...query }),
       patientAlerts: (patientId, query = {}) => get(`/patients/${id(patientId)}/alerts`, { ...query }),
       acknowledge: (alertId) => post(`/alerts/${id(alertId)}/acknowledge`),
-      segments: (patientId, limit) => get(`/patients/${id(patientId)}/segments`, { limit }),
+      segments: (patientId, query = {}) => get(`/patients/${id(patientId)}/segments`, { ...query }),
       segment: (segmentId) => get(`/segments/${id(segmentId)}`),
     },
   };

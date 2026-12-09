@@ -39,7 +39,7 @@ function Facts({ device }: { device: Device }) {
       <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
         {facts.map(([term, value]) => (
           <div key={term}>
-            <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">{term}</dt>
+            <dt className="text-xs text-[var(--color-text-muted)]">{term}</dt>
             <dd className="mt-0.5">{value}</dd>
           </div>
         ))}
@@ -136,7 +136,7 @@ export function DeviceDetail({ deviceId }: { deviceId: string }) {
                 />
               )}
               {(device.status === "pending" || device.status === "suspended") && activeCredentials.length === 0 && (
-                <p className="text-sm text-[var(--color-text-muted)]">Add an active credential before activating.</p>
+                <p className="text-sm text-[var(--color-text-muted)]">Add a certificate before activating.</p>
               )}
               {revoked && <p className="text-sm text-[var(--color-text-muted)]">Revoked devices stay in the registry for the record.</p>}
             </Card>
@@ -171,11 +171,11 @@ export function DeviceDetail({ deviceId }: { deviceId: string }) {
                 </tbody>
               </Table>
             ) : (
-              <EmptyState title="No credentials" description="Add the certificate's fingerprint below; the device cannot be activated without one." />
+              <EmptyState title="No credentials" description="Add the certificate fingerprint below to activate the device." />
             )}
             {!revoked && (
               <Card className="space-y-3 p-4">
-                <h4 className="text-sm font-semibold">Add a certificate</h4>
+                <h4 className="text-sm font-medium">Add a certificate</h4>
                 <form
                   className="grid gap-3 md:grid-cols-[1fr_auto] md:items-start"
                   onSubmit={async (event) => {
@@ -186,7 +186,7 @@ export function DeviceDetail({ deviceId }: { deviceId: string }) {
                     }
                   }}
                 >
-                  <Field label="SHA-256 fingerprint" hint="As mmca issue prints it; colons and lower case are fine. Never paste a private key.">
+                  <Field label="SHA-256 fingerprint" hint="Colons and lower case are fine. Never paste a private key.">
                     <TextInput
                       value={fingerprint}
                       onChange={(e) => setFingerprint(e.target.value)}
@@ -198,7 +198,7 @@ export function DeviceDetail({ deviceId }: { deviceId: string }) {
                   </Field>
                   <Button type="submit" className="md:mt-6" disabled={busy || !reference}>Add</Button>
                 </form>
-                {fingerprint !== "" && !reference && <p className="text-xs text-[var(--color-critical)]">A SHA-256 fingerprint has 64 hex digits.</p>}
+                {fingerprint !== "" && !reference && <p className="text-xs text-[var(--color-critical)]">The fingerprint should be 64 characters.</p>}
               </Card>
             )}
 
@@ -230,7 +230,7 @@ export function DeviceDetail({ deviceId }: { deviceId: string }) {
                     if (grantTo && (await change("grant", () => data.registry.grantDevice(deviceId, grantTo), "Device granted."))) setGrantTo("");
                   }}
                 >
-                  <Field label="Grant to" hint="Only active organisations. A device belongs to one organisation at a time.">
+                  <Field label="Grant to" hint="A device belongs to one organisation at a time">
                     <Select value={grantTo} onChange={(e) => setGrantTo(e.target.value)}>
                       <option value="">Choose an organisation</option>
                       {grantable.map((o) => (

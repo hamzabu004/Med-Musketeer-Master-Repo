@@ -6,9 +6,9 @@ import { useData } from "@/auth/session";
 import { Card } from "@/components/ui/card";
 import { Metric, SectionTitle } from "@/components/ui/metric";
 import { Loaded } from "@/components/ui/page-state";
+import { DEFAULT_RANGE, rangeQuery } from "@/components/ui/date-range";
 import { PageIntro } from "@/components/ui/page-intro";
 import { Status, statusTone } from "@/components/ui/status";
-import { formatDateTime } from "@/lib/date-time";
 import { labelize } from "@/lib/labels";
 import { loadPeople } from "@/lib/people";
 import { useResource } from "@/lib/use-resource";
@@ -17,7 +17,7 @@ import { OrgAuditTable } from "./org-audit-table";
 function Attention({ title, patients, fix }: { title: string; patients: PatientSummary[]; fix: string }) {
   return (
     <Card className="space-y-2 p-4">
-      <h4 className="text-sm font-semibold">{title} ({patients.length})</h4>
+      <h4 className="text-sm font-medium">{title} ({patients.length})</h4>
       {patients.length ? (
         <ul className="flex flex-wrap gap-2 text-sm">
           {patients.map((p) => (
@@ -43,7 +43,7 @@ export function OrgDashboard() {
       data.patients(),
       data.devices(),
       data.gateways.list(),
-      data.org.audit(5),
+      data.org.audit({ limit: 5, ...rangeQuery(DEFAULT_RANGE) }),
       loadPeople(data.directory),
     ]);
     return { organisation, accounts, patients, devices, gateways, audit, people };
@@ -52,7 +52,7 @@ export function OrgDashboard() {
   return (
     <section className="mx-auto max-w-7xl space-y-5">
       <Loaded resource={resource} label="Loading your organisation">
-        {({ organisation, accounts, patients, devices, gateways, audit, people }, { fetchedAt }) => {
+        {({ organisation, accounts, patients, devices, gateways, audit, people }) => {
           const doctors = accounts.filter((a) => a.role === "doctor");
           // A patient without an account (user_id null) is not disabled: they can have a doctor and a wearable.
           const active = patients.filter((p) => p.account_status !== "disabled");
@@ -62,7 +62,7 @@ export function OrgDashboard() {
             <>
               <PageIntro
                 title={organisation.name}
-                description={`${labelize(organisation.kind)} organisation. You manage its people, patients and wearables; ECG and alerts are for doctors only.`}
+                description={`${labelize(organisation.kind)} organisation`}
                 actions={<Status label={labelize(organisation.status)} tone={statusTone(organisation.status)} />}
               />
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -79,8 +79,7 @@ export function OrgDashboard() {
               <SectionTitle actions={<Link className="text-sm text-[var(--color-info)] underline" href="/org/audit">Full audit log</Link>}>
                 Latest changes
               </SectionTitle>
-              <OrgAuditTable events={audit} patients={patients} people={people} />
-              <p className="text-xs text-[var(--color-text-muted)]">Loaded {formatDateTime(new Date(fetchedAt).toISOString())}.</p>
+              <OrgAuditTable events={audit} patients={patients} people={people} empty="No changes in the last 7 days." />
             </>
           );
         }}
