@@ -7,8 +7,8 @@
 - On every connect it subscribes to the retained list (it arrives at once) and reports its status,
   `revocation_version` included (status-v1). A newer list is stored, applied, then reported.
 - A failed broker reload is retried every `retry_s`.
-- The bridge (`bridge.py`) forwards wearable alerts and statuses from the gateway's broker on this
-  same session. Without its password file the uplink runs without it and says so: enforcing the
+- The bridge (`bridge.py`) forwards wearable messages from the gateway's broker on this same
+  session, and delivers the cloud's commands to online wearables (Iteration 5). Without its password file the uplink runs without it and says so: enforcing the
   revocation list must not depend on it.
 
 paho-mqtt reconnects on its own. It does not read the reason code of EMQX's 2-byte DISCONNECT
@@ -24,7 +24,7 @@ import paho.mqtt.client as mqtt
 from cryptography import x509
 from paho.mqtt.enums import CallbackAPIVersion
 
-from mm_uplink.bridge import Bridge
+from mm_uplink.bridge import Bridge, parse_command_topic
 from mm_uplink.config import Config
 from mm_uplink.enforce import Enforcer, run_command, sighup_from_pid_file
 from mm_uplink.revocations import TOPIC, RevocationStore
@@ -105,7 +105,9 @@ class Uplink:
                       self.config.local_password_file, error)
             return None
         return Bridge.connect(self.store, self._cloud_publish, self.config.local_host, self.config.local_port,
-                              self.config.local_username, password)
+                              self.config.local_username, password,
+                              cloud_subscribe=lambda topic: self.mqtt.subscribe(topic, qos=1),
+                              cloud_unsubscribe=self.mqtt.unsubscribe)
 
     def _cloud_publish(self, topic: str, payload: bytes) -> int:
         """QoS 1; while the cloud is unreachable paho keeps it and sends it on reconnect."""
@@ -165,6 +167,10 @@ class Uplink:
             log.warning("disconnected from the cloud (%s); the stored revocation list stays enforced", code)
 
     def _on_message(self, _client, _userdata, message):
+        if parse_command_topic(message.topic) is not None:
+            if self.bridge is not None:
+                self.bridge.deliver_command(message.topic, bytes(message.payload))
+            return
         if message.topic != TOPIC:
             return
         with self._lock:
@@ -172,5 +178,7 @@ class Uplink:
             if listing is None:
                 return
             applied = self.enforcer.apply(listing)
+        if self.bridge is not None:
+            self.bridge.revocations_changed()  # stored even if the broker reload is still pending
         if applied:
             self.publish_status()

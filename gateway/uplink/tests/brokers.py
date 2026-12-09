@@ -38,6 +38,10 @@ IMAGE = "docker.io/library/eclipse-mosquitto:2.0.21"  # the Pi's version (2026-1
 ROLE_NAME = "gateway.medmusketeer.local"
 PASSPHRASE = "uplink-test-ca-passphrase"
 SERVICES_USER, SERVICES_PASSWORD = "gw_services", "services-test-password"
+# gw_uplink's topic lines, as setup_mosquitto.sh and setup_uplink.sh write them (test_setup_acl.py
+# checks that the scripts agree with this).
+UPLINK_ACL = ("topic read  mm/fixed/+/alert\ntopic read  mm/fixed/+/status\ntopic read  mm/fixed/+/telemetry\n"
+              "topic read  mm/fixed/+/command_ack\ntopic write mm/fixed/+/command\n")
 UPLINK_USER, UPLINK_PASSWORD = "gw_uplink", "uplink-test-password"
 CLOUD_USER, CLOUD_PASSWORD = "cloud", "cloud-test-password"
 CERTS = "/mosquitto/config/certs"
@@ -163,7 +167,7 @@ acl_file /mosquitto/config/services.acl
 """)
         (self.config / "services.acl").write_text(
             f"user {SERVICES_USER}\ntopic read mm/fixed/#\ntopic write mm/fixed/+/command\n\n"
-            f"user {UPLINK_USER}\ntopic read mm/fixed/+/alert\ntopic read mm/fixed/+/status\n")
+            f"user {UPLINK_USER}\n{UPLINK_ACL}")
         (self.config / "passwd").write_text(password_line(SERVICES_USER, SERVICES_PASSWORD)
                                             + password_line(UPLINK_USER, UPLINK_PASSWORD))
         self.services_port: int | None = None
@@ -185,6 +189,9 @@ acl_file /mosquitto/config/services.acl
 
     def services(self) -> list[str]:
         return ["-h", "127.0.0.1", "-p", "1883", "-V", "5", "-u", SERVICES_USER, "-P", SERVICES_PASSWORD]
+
+    def uplink_login(self) -> list[str]:
+        return ["-h", "127.0.0.1", "-p", "1883", "-V", "5", "-u", UPLINK_USER, "-P", UPLINK_PASSWORD]
 
     def monitor(self) -> None:
         """Everything wearables manage to publish, as the gateway's services would see it."""
@@ -251,7 +258,9 @@ acl_file /mosquitto/config/cloud.acl
         # `pattern`, not `topic`: topic lines before any `user` line apply to anonymous clients only.
         (self.config / "gateways.acl").write_text(
             "pattern read mm/revocations/wearables\npattern write mm/gateway/%u/#\n"
-            "pattern write mm/fixed/+/alert\npattern write mm/fixed/+/status\n")  # as EMQX allows (D5)
+            "pattern write mm/fixed/+/alert\npattern write mm/fixed/+/status\n"
+            "pattern write mm/fixed/+/telemetry\npattern write mm/fixed/+/command_ack\n"
+            "pattern read mm/fixed/+/command\n")  # as EMQX allows (D5)
         (self.config / "cloud.acl").write_text(f"user {CLOUD_USER}\ntopic readwrite #\n")
         (self.config / "passwd").write_text(password_line(CLOUD_USER, CLOUD_PASSWORD))
         self.port: int | None = None
@@ -296,6 +305,28 @@ acl_file /mosquitto/config/cloud.acl
 
     def statuses(self) -> str:
         return "".join(path.read_text() for path in sorted(self.out.glob("status-*.txt")))
+
+    def publish_command(self, device_id: str, payload: str) -> None:
+        """What the cloud's API publishes through EMQX's REST API (Iteration 5)."""
+        result = self.exec("mosquitto_pub", *self.cloud(), "-q", "1", "-t", f"mm/fixed/{device_id}/command",
+                           "-m", payload)
+        assert result.returncode == 0, result.stderr
+
+    def subscribed_commands(self, gateway_id: str) -> list[str]:
+        """The command topics the gateway's session subscribed to (+topic) and unsubscribed from
+        (-topic), in order, from the broker log ("<time>: Received SUBSCRIBE from <id>", then one
+        "<time>: \t<topic> ..." line per topic)."""
+        topics, sign = [], None
+        for line in self.log().splitlines():
+            text = line.split(": ", 1)[1] if ": " in line else line
+            if text.startswith("Received SUBSCRIBE from ") or text.startswith("Received UNSUBSCRIBE from "):
+                sign = ("-" if text.startswith("Received UN") else "+") if text.endswith(gateway_id) else None
+            elif text.startswith("\t"):
+                if sign and text.strip().split(" ")[0].endswith("/command"):
+                    topics.append(sign + text.strip().split(" ")[0])
+            else:
+                sign = None
+        return topics
 
     def publish_list(self, payload: str) -> None:
         result = self.exec("mosquitto_pub", *self.cloud(), "-q", "1", "-r", "-t", "mm/revocations/wearables",

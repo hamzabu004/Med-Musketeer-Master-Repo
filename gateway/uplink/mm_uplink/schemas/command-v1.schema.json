@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "command-v1.schema.json",
+  "$defs": {
+    "EcgStart": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "title": "V",
+          "type": "integer"
+        },
+        "command_id": {
+          "description": "Also the recording's id: telemetry-v1 carries it as recording_id",
+          "format": "uuid",
+          "title": "Command Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "ecg_start",
+          "title": "Type",
+          "type": "string"
+        },
+        "duration_s": {
+          "description": "The wearable stops on its own after this long",
+          "maximum": 300,
+          "minimum": 10,
+          "title": "Duration S",
+          "type": "integer"
+        },
+        "issued_at": {
+          "format": "date-time",
+          "title": "Issued At",
+          "type": "string"
+        },
+        "expires_at": {
+          "description": "The wearable refuses the command after this time",
+          "format": "date-time",
+          "title": "Expires At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "v",
+        "command_id",
+        "type",
+        "duration_s",
+        "issued_at",
+        "expires_at"
+      ],
+      "title": "EcgStart",
+      "type": "object"
+    },
+    "EcgStop": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "title": "V",
+          "type": "integer"
+        },
+        "command_id": {
+          "format": "uuid",
+          "title": "Command Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "ecg_stop",
+          "title": "Type",
+          "type": "string"
+        },
+        "recording_id": {
+          "description": "The ecg_start command_id of the recording to stop",
+          "format": "uuid",
+          "title": "Recording Id",
+          "type": "string"
+        },
+        "issued_at": {
+          "format": "date-time",
+          "title": "Issued At",
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "title": "Expires At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "v",
+        "command_id",
+        "type",
+        "recording_id",
+        "issued_at",
+        "expires_at"
+      ],
+      "title": "EcgStop",
+      "type": "object"
+    }
+  },
+  "description": "command-v1, published by the cloud on mm/fixed/{device_id}/command; the wearable's gateway\nrepublishes it on its local broker. QoS 1, not retained. A wearable remembers its last few\ncommand_ids, so a redelivery gets the same ack again and starts nothing.",
+  "discriminator": {
+    "mapping": {
+      "ecg_start": "#/$defs/EcgStart",
+      "ecg_stop": "#/$defs/EcgStop"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/EcgStart"
+    },
+    {
+      "$ref": "#/$defs/EcgStop"
+    }
+  ],
+  "title": "command-v1"
+}

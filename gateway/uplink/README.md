@@ -4,7 +4,7 @@ The fixed gateway's own connection to the cloud (Iteration 4). It does four thin
 - connects to the cloud's EMQX gateway listener with mutual TLS. It uses the gateway certificate deployed by `mmca deploy`, and verifies the cloud as `cloud.medmusketeer.local` with strict X.509 checks, whatever address it dials;
 - reports the gateway's own status (`status-v1` on `mm/gateway/{id}/status`), with the revocation list version it enforces;
 - keeps the wearable revocation list and enforces it on the gateway's Mosquitto (`docs/decisions/cloud-backend.md` D16; plan in `docs/iterations/iteration-4-revocation-sync.md`);
-- forwards the wearables' alerts and statuses to the cloud (the bridge, `mm_uplink/bridge.py`; below).
+- forwards the wearables' alerts, statuses, telemetry and command acks to the cloud, and delivers the cloud's on-demand ECG commands to them (the bridge, `mm_uplink/bridge.py`; below).
 
 The outage backlog and the gateway's classifier and IDS (Iteration 5) are not built yet.
 
@@ -12,15 +12,23 @@ The outage backlog and the gateway's classifier and IDS (Iteration 5) are not bu
 
 ```
 wearable ──mTLS──► Mosquitto ──127.0.0.1:1883, gw_uplink──► bridge ──► the uplink's EMQX session
-                   mm/fixed/{w}/alert|status                         same topic, payload unchanged, QoS 1
+          mm/fixed/{w}/alert|status|telemetry|command_ack            same topic, payload unchanged, QoS 1
+          mm/fixed/{w}/command ◄─────────────────────────── bridge ◄── checked, then republished, QoS 1
 ```
 
-- Only `alert` and `status`, unchanged. EMQX attests which gateway sent them (`cloud-backend.md` D1), and the cloud checks them.
+- Up: `alert`, `status`, `telemetry` and `command_ack`, unchanged. EMQX attests which gateway sent them (`cloud-backend.md` D1), and the cloud checks them.
 - A wearable on the revocation list is dropped here too (`RevocationStore.listed`): the broker's ACL cannot stop a retained status it published before it was listed.
 - A message is acknowledged to Mosquitto only after the cloud has acknowledged it. During a cloud outage the messages wait (Mosquitto holds what is not yet acknowledged, paho what it has not yet delivered) and arrive when the cloud is back. The cloud discards duplicates.
 - When the cloud connection comes back, each wearable's last status is sent again, so the cloud no longer shows them as `unknown`.
 - **Limit:** the bridge's session on Mosquitto is clean, so what a wearable sends while the uplink is stopped or restarting is lost. A persistent session would keep it, but Mosquitto 2.0.21 (the Pi's version) crashes when a persistent session is offline during a configuration reload with `per_listener_settings true`, and the uplink reloads the broker whenever the revocation list changes. The reproduction is in `docs/decisions/gaps.md`. Keeping messages across restarts is part of the outage backlog design.
-- Its login, `gw_uplink`, may only read those two topics (`/etc/mosquitto/acl/services.acl`). `setup_uplink.sh` creates it with a random password in `/etc/medmusketeer/uplink-local.secret`. Without that file the uplink still runs and enforces the list, but logs that it forwards nothing.
+- Its login, `gw_uplink`, may only read those four topics and write `mm/fixed/+/command` (`/etc/mosquitto/acl/services.acl`); it cannot publish as a wearable or read commands. `setup_uplink.sh` creates it with a random password in `/etc/medmusketeer/uplink-local.secret`. Without that file the uplink still runs and enforces the list, but logs that it forwards nothing.
+
+## How on-demand ECG commands are delivered (Iteration 5)
+
+- The uplink subscribes on EMQX to `mm/fixed/{w}/command` for each wearable whose last local status is `online`, never to `mm/fixed/+/command`, so a gateway receives only its own wearables' commands (`docs/iterations/iteration-5-ecg-on-demand.md` D-11). It unsubscribes when the wearable goes offline or is revoked, and subscribes again for every online wearable when the cloud connection comes back.
+- A command is republished on the gateway's broker (QoS 1, not retained) only if it is valid `command-v1` (`mm_uplink/schemas/`, copied from `shared/contracts/`), has not expired, and its wearable is online and not revoked. Otherwise it is dropped and logged; the cloud's sweeper expires it.
+- The wearable's ack and its telemetry come back up like any other wearable message.
+- **Updating a gateway set up before Iteration 5:** run `setup_uplink.sh` again. It rewrites `gw_uplink`'s block in `services.acl` with the new lines and reloads Mosquitto; the other blocks are left as they are.
 
 ## How the list is enforced
 

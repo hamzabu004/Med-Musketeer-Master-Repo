@@ -5,8 +5,9 @@
 #   CLOUD_HOST: the cloud's MQTT address, e.g. mqtt.medmusketeer.site (the cloud is verified by name, not address).
 # Installs gateway/uplink into /opt/medmusketeer/uplink, writes /etc/medmusketeer/uplink.toml and
 # the systemd unit medmusketeer-uplink (runs as mosquitto; see docs/iterations/iteration-4-revocation-sync.md).
-# Creates the bridge's own login on the gateway broker, gw_uplink (reads mm/fixed/+/alert and
-# mm/fixed/+/status only); its password is random and kept in /etc/medmusketeer/uplink-local.secret.
+# Creates the bridge's own login on the gateway broker, gw_uplink (reads mm/fixed/+/alert, status,
+# telemetry and command_ack; writes mm/fixed/+/command); its password is random and kept in
+# /etc/medmusketeer/uplink-local.secret. Run it again after an update: it rewrites gw_uplink's ACL block.
 set -euo pipefail
 [ "$(id -u)" -eq 0 ] || { echo "Run as root (sudo)."; exit 1; }
 CLOUD_HOST=${1:?usage: setup_uplink.sh CLOUD_HOST [uplink source dir]}
@@ -78,10 +79,36 @@ with open(passwd, "w") as handle:
     handle.writelines(lines + [line])
 EOF
 # Keep this block in step with setup_mosquitto.sh, which writes the same lines.
-if ! grep -qx 'user gw_uplink' "$SERVICES_ACL"; then
-  printf '\n# The uplink bridge (gateway/uplink): forwards alerts and statuses to the cloud\nuser gw_uplink\ntopic read  mm/fixed/+/alert\ntopic read  mm/fixed/+/status\n' >> "$SERVICES_ACL"
-  echo "  gw_uplink added to $SERVICES_ACL"
-fi
+# Rewritten every time, so that a gateway set up before a change gets the new lines: the old
+# block (its comment, "user gw_uplink" and its topic lines) is removed and the current one appended.
+python3 - "$SERVICES_ACL" <<'EOF'
+import sys
+path = sys.argv[1]
+BLOCK = """# The uplink bridge (gateway/uplink): forwards wearable messages to the cloud and delivers commands
+user gw_uplink
+topic read  mm/fixed/+/alert
+topic read  mm/fixed/+/status
+topic read  mm/fixed/+/telemetry
+topic read  mm/fixed/+/command_ack
+topic write mm/fixed/+/command
+"""
+kept, inside = [], False
+for line in open(path).read().splitlines():
+    stripped = line.strip()
+    if stripped.startswith("# The uplink bridge"):
+        continue
+    if stripped == "user gw_uplink":
+        inside = True
+        continue
+    if inside and stripped.startswith(("topic ", "pattern ")):
+        continue
+    inside = False
+    kept.append(line)
+while kept and not kept[-1].strip():
+    kept.pop()
+open(path, "w").write("\n".join(kept) + "\n\n" + BLOCK)
+EOF
+echo "  gw_uplink's block in $SERVICES_ACL is current"
 chown mosquitto: "$PASSWD" "$SERVICES_ACL"
 chmod 600 "$PASSWD" "$SERVICES_ACL"
 # A reload rereads the password and ACL files without dropping the wearables' connections.

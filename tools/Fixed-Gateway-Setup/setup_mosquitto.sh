@@ -60,10 +60,13 @@ topic read  mm/fixed/+/command_ack
 topic write mm/fixed/+/command
 topic write mm/fixed/+/result
 
-# The uplink bridge (gateway/uplink): forwards alerts and statuses to the cloud
+# The uplink bridge (gateway/uplink): forwards wearable messages to the cloud and delivers commands
 user gw_uplink
 topic read  mm/fixed/+/alert
 topic read  mm/fixed/+/status
+topic read  mm/fixed/+/telemetry
+topic read  mm/fixed/+/command_ack
+topic write mm/fixed/+/command
 EOF
 
 echo "[4/6] Creating gw_services login (gw_uplink's is created by setup_uplink.sh)"

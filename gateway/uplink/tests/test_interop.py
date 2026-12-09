@@ -1,5 +1,6 @@
-"""TC-B05 to TC-B12 on a real Mosquitto 2.0.21: the uplink enforcing the wearable revocation list
-(TC-B05 to B08), and its bridge forwarding wearable messages to the cloud (TC-B09 to B12).
+"""TC-B05 to TC-B16 on a real Mosquitto 2.0.21: the uplink enforcing the wearable revocation list
+(TC-B05 to B08), its bridge forwarding wearable messages to the cloud (TC-B09 to B12), and
+on-demand ECG through the bridge (TC-B13 to B16, Iteration 5).
 
 The cases run in order on one gateway broker, one cloud stand-in and one set of wearables
 (tests/brokers.py). Set MM_EVIDENCE_DIR to keep the broker logs, the client output and
@@ -13,6 +14,7 @@ import re
 import subprocess
 import time
 import uuid
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -88,7 +90,7 @@ def world(tmp_path_factory):
     for container in (world.gateway, world.cloud):
         container.remove(EVIDENCE)
     if EVIDENCE:
-        (EVIDENCE / "tc_b05_b12_uplink.json").write_text(json.dumps(RECORD, indent=2) + "\n")
+        (EVIDENCE / "tc_b05_b16_uplink.json").write_text(json.dumps(RECORD, indent=2) + "\n")
         for path in world.gateway.out.glob("*.txt"):
             (EVIDENCE / f"client-{path.name}").write_text(path.read_text())
 
@@ -315,3 +317,99 @@ def test_tc_b12_each_wearables_last_status_is_sent_again_when_the_cloud_reconnec
     assert forwarded(world, "c", "status", '{"v":1,"state":"online","marker":"b10-c"}') == 1  # still listed
     RECORD["tc_b12"] = {"status_sent_again_after_cloud_reconnect": True, "new_local_session": False,
                         "listed_wearable_replayed": False, "cloud_back_to_status_s": round(replayed, 3)}
+
+
+# --- TC-B13 to TC-B16: on-demand ECG through the bridge (Iteration 5) ------------------------------
+# From here on: b online (its retained status from TC-B09), a has never sent a status, c is listed.
+
+def ecg_command(**overrides) -> str:
+    now = datetime.now(UTC)
+    return json.dumps({"v": 1, "command_id": str(uuid.uuid4()), "type": "ecg_start", "duration_s": 30,
+                       "issued_at": now.isoformat(), "expires_at": (now + timedelta(seconds=15)).isoformat(),
+                       **overrides})
+
+
+def net(history: list[str]) -> set[str]:
+    """The topics still subscribed after a +topic / -topic history."""
+    topics: set[str] = set()
+    for entry in history:
+        (topics.add if entry[0] == "+" else topics.discard)(entry[1:])
+    return topics
+
+
+def test_tc_b13_telemetry_and_acks_reach_the_cloud_unchanged(world):
+    gw = world.gateway
+    chunk = json.dumps({"v": 1, "recording_id": str(uuid.uuid4()), "seq": 0, "marker": "b13"})
+    ack = json.dumps({"v": 1, "command_id": str(uuid.uuid4()), "status": "accepted", "marker": "b13"})
+    assert "RC:0" in gw.publish("b", "telemetry", chunk)
+    assert "RC:0" in gw.publish("b", "command_ack", ack)
+    assert wait(lambda: forwarded(world, "b", "telemetry", chunk) == 1) is not None, world.cloud.forwarded()[-2000:]
+    assert wait(lambda: forwarded(world, "b", "command_ack", ack) == 1) is not None
+    assert DENIED in gw.publish("c", "telemetry", chunk)  # listed: the broker refuses it first
+    RECORD["tc_b13"] = {"telemetry_forwarded_unchanged": True, "command_ack_forwarded_unchanged": True,
+                        "listed_wearable_telemetry": DENIED}
+
+
+def test_tc_b15_commands_are_subscribed_per_wearable_and_only_while_it_is_online(world):
+    gw, cloud = world.gateway, world.cloud
+    gateway_id, a, b, c = world.material.ids["gateway"], world.ids["a"], world.ids["b"], world.ids["c"]
+    b_topic = f"+mm/fixed/{b}/command"
+    assert wait(lambda: b_topic in cloud.subscribed_commands(gateway_id)) is not None, cloud.subscribed_commands(gateway_id)
+    subscribed = cloud.subscribed_commands(gateway_id)
+    assert net(subscribed) == {f"mm/fixed/{b}/command"}  # not a (never online), not c (listed in TC-B10)
+    assert f"-mm/fixed/{c}/command" in subscribed  # c was online before it was listed: dropped then
+    assert "+mm/fixed/+/command" not in subscribed  # D-11: never every wearable's commands
+
+    count = len(subscribed)
+    assert "RC:0" in gw.publish("b", "status", '{"v":1,"state":"offline"}', retain=True)
+    assert wait(lambda: cloud.subscribed_commands(gateway_id)[count:] == [f"-mm/fixed/{b}/command"]) is not None, \
+        cloud.subscribed_commands(gateway_id)
+    assert "RC:0" in gw.publish("b", "status", world.b09_status, retain=True)
+    assert wait(lambda: cloud.subscribed_commands(gateway_id)[count + 1:] == [b_topic]) is not None
+
+    count = len(cloud.subscribed_commands(gateway_id))
+    cloud.stop()
+    cloud.restart()
+    assert wait(lambda: b_topic in cloud.subscribed_commands(gateway_id)[count:], timeout=90, step=0.5) is not None, \
+        "the command subscription was not made again after the cloud reconnected"
+    RECORD["tc_b15"] = {"subscribed": [f"mm/fixed/{b}/command"], "wildcard": False,
+                        "unsubscribed_when_offline": True, "subscribed_again_after_reconnect": True}
+
+
+def test_tc_b14_a_command_reaches_its_wearable_and_no_other(world):
+    gw, cloud, a, b = world.gateway, world.cloud, world.ids["a"], world.ids["b"]
+    sub_b, sub_a = gw.open_subscriber("b"), gw.open_subscriber("a")
+    good, expired = ecg_command(), ecg_command(expires_at=(datetime.now(UTC) - timedelta(seconds=1)).isoformat())
+    invalid, for_a = ecg_command(duration_s=5), ecg_command()
+    for device, payload in ((b, expired), (b, invalid), (a, for_a), (b, good)):
+        cloud.publish_command(device, payload)
+    assert wait(lambda: good in gw.output("sub-b")) is not None, "the command never reached the wearable"
+    time.sleep(1)
+    for payload in (expired, invalid):
+        assert payload not in gw.output("sub-b")
+    assert for_a not in gw.output("sub-a")
+    for process in (sub_a, sub_b):
+        process.terminate()
+    RECORD["tc_b14"] = {"delivered": "valid start to an online wearable",
+                        "dropped": ["expired", "invalid (duration 5 s)", "wearable not online (no subscription)"]}
+
+
+def test_tc_b16_gw_uplinks_rights_on_the_gateway_broker(world):
+    gw, b = world.gateway, world.ids["b"]
+    uplink = gw.uplink_login()
+
+    def publish(topic: str) -> str:
+        result = gw.exec("mosquitto_pub", *uplink, "-d", "-q", "1", "-t", topic, "-m", "b16")
+        return next((line for line in result.stdout.splitlines() if "PUBACK" in line), result.stdout + result.stderr)
+
+    assert "RC:0" in publish(f"mm/fixed/{b}/command")  # it delivers commands
+    for kind in ("telemetry", "alert", "command_ack", "status"):
+        assert DENIED in publish(f"mm/fixed/{b}/{kind}"), kind  # it never speaks for a wearable
+    # It may not read commands (its own deliveries are not looped back to it).
+    reader = gw.background("b16-read", ["mosquitto_sub", *uplink, "-q", "1", "-v", "-t", f"mm/fixed/{b}/command"])
+    time.sleep(1)
+    gw.command("b", "b16-command")
+    time.sleep(1)
+    reader.terminate()
+    assert "b16-command" not in gw.output("b16-read")
+    RECORD["tc_b16"] = {"write_command": "allowed", "write_wearable_topics": DENIED, "read_command": "nothing delivered"}
