@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "medmusketeer-uplink"
-version = "0.1.0"
-description = "MedMusketeer fixed gateway uplink: connection to the cloud, own status, wearable revocation list"
+version = "0.2.0"
+description = "MedMusketeer fixed gateway uplink: connection to the cloud, own status, wearable revocation list, bridge"
 requires-python = ">=3.11"
 dependencies = [
   "paho-mqtt>=2.1",

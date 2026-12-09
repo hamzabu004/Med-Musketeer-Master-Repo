@@ -7,6 +7,9 @@
 - On every connect it subscribes to the retained list (it arrives at once) and reports its status,
   `revocation_version` included (status-v1). A newer list is stored, applied, then reported.
 - A failed broker reload is retried every `retry_s`.
+- The bridge (`bridge.py`) forwards wearable alerts and statuses from the gateway's broker on this
+  same session. Without its password file the uplink runs without it and says so: enforcing the
+  revocation list must not depend on it.
 
 paho-mqtt reconnects on its own. It does not read the reason code of EMQX's 2-byte DISCONNECT
 (cloud-backend.md D16), so a disconnect is logged as it reports it, whatever the cause.
@@ -21,6 +24,7 @@ import paho.mqtt.client as mqtt
 from cryptography import x509
 from paho.mqtt.enums import CallbackAPIVersion
 
+from mm_uplink.bridge import Bridge
 from mm_uplink.config import Config
 from mm_uplink.enforce import Enforcer, run_command, sighup_from_pid_file
 from mm_uplink.revocations import TOPIC, RevocationStore
@@ -77,6 +81,8 @@ class Uplink:
         self.mqtt.on_connect = self._on_connect
         self.mqtt.on_disconnect = self._on_disconnect
         self.mqtt.on_message = self._on_message
+        self.mqtt.on_publish = self._on_publish
+        self.bridge: Bridge | None = None
 
     # --- lifecycle ---------------------------------------------------------------------------------
 
@@ -89,6 +95,21 @@ class Uplink:
                  self.config.cloud_port, self.config.cloud_name)
         self.mqtt.connect_async(self.config.cloud_host, self.config.cloud_port, keepalive=30)
         self.mqtt.loop_start()
+        self.bridge = self._start_bridge()
+
+    def _start_bridge(self) -> Bridge | None:
+        try:
+            password = self.config.local_password_file.read_text().strip()
+        except OSError as error:
+            log.error("bridge not started, wearable messages are not forwarded: cannot read %s (%s)",
+                      self.config.local_password_file, error)
+            return None
+        return Bridge.connect(self.store, self._cloud_publish, self.config.local_host, self.config.local_port,
+                              self.config.local_username, password)
+
+    def _cloud_publish(self, topic: str, payload: bytes) -> int:
+        """QoS 1; while the cloud is unreachable paho keeps it and sends it on reconnect."""
+        return self.mqtt.publish(topic, payload, qos=1).mid
 
     def run_forever(self) -> None:
         self.start()
@@ -97,6 +118,8 @@ class Uplink:
 
     def stop(self) -> None:
         self._stop.set()
+        if self.bridge is not None:
+            self.bridge.stop()
         self.mqtt.disconnect()
         self.mqtt.loop_stop()
 
@@ -130,6 +153,12 @@ class Uplink:
         log.info("connected to the cloud")
         client.subscribe(TOPIC, qos=1)
         self.publish_status()
+        if self.bridge is not None:
+            self.bridge.cloud_connected()
+
+    def _on_publish(self, client, userdata, mid, reason_code, properties):
+        if self.bridge is not None:
+            self.bridge.on_cloud_publish(client, userdata, mid, reason_code, properties)
 
     def _on_disconnect(self, _client, _userdata, _flags, code, _props):
         if not self._stop.is_set():
