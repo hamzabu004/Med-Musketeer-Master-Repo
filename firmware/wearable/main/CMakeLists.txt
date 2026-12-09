@@ -1,4 +1,4 @@
-set(srcs "../main.c" "display.c" "ui.c" "elog.c" "fixed_path.c" "alert.c" "ecg_convert.c" "ecg_synth.c" "ecg_sampler.c")
+set(srcs "../main.c" "display.c" "ui.c" "elog.c" "fixed_path.c" "alert.c" "ecg_command.c" "ecg_stream.c" "ecg_convert.c" "ecg_synth.c" "ecg_sampler.c")
 if(CONFIG_WEARABLE_ECG_FRONTEND_ADS1292)
     list(APPEND srcs "ecg_ads1292.c")
 endif()

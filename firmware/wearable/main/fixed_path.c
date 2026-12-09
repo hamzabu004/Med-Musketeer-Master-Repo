@@ -11,6 +11,8 @@
 #include "ecg_classifier.h"
 #include "ecg_sampler.h"
 #include "edge_model.h"
+#include "ecg_command.h"
+#include "ecg_stream.h"
 #include "elog.h"
 #include "ui.h"
 #include "driver/gpio.h"
@@ -602,9 +604,30 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
         if (esp_mqtt_client_enqueue(event->client, status_topic, STATUS_ONLINE, 0, 1, 1, true) < 0) {
             ESP_LOGW(TAG, "Cannot queue the online status");
         }
+        /* The session is clean, so the subscription is made again on every connect. */
+        if (ecg_stream_command_topic()[0] &&
+            esp_mqtt_client_subscribe(event->client, ecg_stream_command_topic(), 1) < 0) {
+            ESP_LOGW(TAG, "Cannot subscribe to %s", ecg_stream_command_topic());
+        }
+        ecg_stream_connection(true);
         if (wifi_has_ip) show_connected();
         break;
+    case MQTT_EVENT_DATA:
+        /* Only the command topic is subscribed. A command arrives in one piece; a fragment or an
+         * oversized one is dropped here, unread. */
+        if (event->topic_len == (int)strlen(ecg_stream_command_topic()) &&
+            !strncmp(event->topic, ecg_stream_command_topic(), event->topic_len)) {
+            if (event->current_data_offset != 0 || event->data_len != event->total_data_len ||
+                event->data_len > ECG_CMD_MAX_BYTES) {
+                ESP_LOGW(TAG, "Command of %d B dropped (fragmented or over %d B)", event->total_data_len,
+                         ECG_CMD_MAX_BYTES);
+            } else {
+                ecg_stream_command(event->data, (size_t)event->data_len);
+            }
+        }
+        break;
     case MQTT_EVENT_ERROR:
+        ecg_stream_connection(false);
         if (mqtt_connected) elog_add("MQTT LOST");
         mqtt_connected = false;
         if (!wifi_has_ip) break;
@@ -612,6 +635,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
         show_network("MQTT CHECK FAILED", "WIFI CONNECTED", "MQTT CHECK FAILED", "RETRYING...");
         break;
     case MQTT_EVENT_DISCONNECTED:
+        ecg_stream_connection(false);
         if (mqtt_connected) elog_add("MQTT LOST");
         mqtt_connected = false;
         if (wifi_has_ip) show_network("MQTT DISCONNECTED", "WIFI CONNECTED", "MQTT DISCONNECTED", "RETRYING...");
@@ -785,6 +809,27 @@ static void start_alert_button(void)
     const esp_err_t isr = gpio_install_isr_service(0); /* the ADS1292 driver may have done it */
     if (isr != ESP_ERR_INVALID_STATE) ESP_ERROR_CHECK(isr);
     ESP_ERROR_CHECK(gpio_isr_handler_add(CONFIG_WEARABLE_ALERT_BUTTON_GPIO, alert_button_isr, NULL));
+}
+
+/* For ecg_stream.c: QoS 1, not retained, under the client mutex as the alerts are. */
+static bool publish_stream(const char *topic, const char *payload)
+{
+    int message_id = -1;
+    if (xSemaphoreTake(mqtt_client_mutex, portMAX_DELAY) == pdTRUE) {
+        if (mqtt_client && mqtt_connected) message_id = esp_mqtt_client_publish(mqtt_client, topic, payload, 0, 1, 0);
+        xSemaphoreGive(mqtt_client_mutex);
+    }
+    return message_id >= 0;
+}
+
+static size_t stream_outbox(void)
+{
+    size_t size = 0;
+    if (xSemaphoreTake(mqtt_client_mutex, portMAX_DELAY) == pdTRUE) {
+        if (mqtt_client) size = (size_t)esp_mqtt_client_get_outbox_size(mqtt_client);
+        xSemaphoreGive(mqtt_client_mutex);
+    }
+    return size;
 }
 
 /* Waits outside the event loop until SNTP sets the clock, then starts MQTT. SNTP keeps
@@ -1003,6 +1048,10 @@ void fixed_path_start(void)
     ESP_ERROR_CHECK(xTaskCreate(alert_publish_task, "wearable_alerts", 6144,
                                 NULL, 4, &alert_task_handle) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
     edge_model_set_alert_handler(on_model_alert);
+    if (device_id[0]) {
+        const esp_err_t err = ecg_stream_start(device_id, publish_stream, stream_outbox);
+        if (err != ESP_OK) ESP_LOGE(TAG, "On-demand ECG not started: %s", esp_err_to_name(err));
+    }
     ui_set_link_source(link_info);
     start_alert_button();
     config_queue = xQueueCreate(1, sizeof(network_request_t));

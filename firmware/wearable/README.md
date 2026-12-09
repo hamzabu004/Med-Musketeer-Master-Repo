@@ -104,6 +104,18 @@ After a valid write, Wi-Fi settings and broker endpoint are saved in ordinary ap
 
   `msg_id` is a random UUID; `seq` counts alerts from 0 and restarts at 0 on every boot. An alert while MQTT is down is dropped and the OLED shows `ALERT DROPPED`. The result stays for 3 s over the current page.
 
+- **On-demand ECG** (Iteration 5; `ecg_stream.c`, decisions in `ecg_command.c`). On every connect the wearable subscribes to `mm/fixed/<device_id>/command` at QoS 1. A command (command-v1) is copied off the MQTT task and handled by the `ecg_stream` task; a fragmented one, or one over 512 bytes, is dropped unread. Each command with a usable `command_id` gets one ack (command-ack-v1) on `mm/fixed/<device_id>/command_ack`, decided in this order:
+  1. a `command_id` among the last 8 seen gets the same ack again and does nothing (a QoS 1 redelivery or a replay);
+  2. a malformed command, or one with unknown fields, is `invalid`; an unknown `type` is `unsupported`;
+  3. without a set clock the wearable cannot judge the expiry: `not_ready`;
+  4. past `expires_at`: `expired`;
+  5. `ecg_start` needs `duration_s` in 10–300 (`invalid`), the sampler running (`not_ready`) and no recording already running (`busy`);
+  6. `ecg_stop` must name the running recording (`unknown_recording`).
+
+  An accepted start begins a recording at the newest sample in the ring. Every second the task publishes the next 500 samples as telemetry-v1 on `mm/fixed/<device_id>/telemetry`, QoS 1: `recording_id` is the start's `command_id`, `first_sample` counts samples from the recording's start, and `leads_off` counts the chunk's samples taken with leads off. While the MQTT outbox holds over 8 KB, a chunk is skipped and shows as a gap in `seq`. The last chunk has `final: true` and `end_reason` `duration`, `stop_command` (the samples since the previous chunk) or `sensor_error` (the sampler stopped). A broker disconnect ends the recording without a final chunk; the cloud closes it from the offline status or when chunks stop. The OLED shows `ECG REQUESTED` and `ECG STOPPED` for 3 s, page 1's header shows `REC 23/60S` while streaming, and the log page records `ECG START 60S` and `ECG END DURATION`. Alerts keep working during a recording.
+
+  A 1 s chunk at 500 SPS is about 1.8 KB. `tools/test_ecg_command.py` (TC-W05, TC-W06) builds `ecg_command.c` on the host and checks the decisions and the payloads against the cloud's contracts; `tools/check_capture.py` also checks commands, acks and recordings in a capture (H-W05).
+
 The MQTT input buffer is 4096 bytes and the output buffer 16 KB: an alert with a 10 s segment is about 13.8 KB, the synthetic one about 3.2 KB. Building a 10 s alert takes about 50 KB at once, more than the internal heap has free with Wi-Fi, BLE and TLS running, so `sdkconfig.defaults` turns on the N16R8's 8 MB octal PSRAM and puts allocations over 4 KB there. A board without PSRAM still boots (`CONFIG_SPIRAM_IGNORE_NOTFOUND`), but its 10 s alerts fail with `Cannot build the alert payload`.
 
 `tools/check_capture.py` checks a `mosquitto_sub -v` capture of these messages with the cloud's own contract models; its tests (`tools/test_check_capture.py`) also build `main/alert.c` on the host and check its output (H-W01 to H-W03 and TC-W01, TC-W04 in `docs/testing/`).

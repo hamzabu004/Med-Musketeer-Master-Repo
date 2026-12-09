@@ -7,6 +7,7 @@
 #include "elog.h"
 #include "driver/gpio.h"
 #include "ecg_sampler.h"
+#include "ecg_stream.h"
 #include "edge_model.h"
 #include "esp_heap_caps.h"
 #include "esp_image_format.h"
@@ -116,7 +117,10 @@ static void draw_ecg(bool online)
 
     char extra[16] = "";
     edge_status_t st;
-    if (state == ECG_STATE_LEADS_OFF) {
+    ecg_stream_status_t rec;
+    if (ecg_stream_status(&rec) && rec.recording) { /* an on-demand recording is being streamed */
+        snprintf(extra, sizeof(extra), "REC %u/%uS", (unsigned)rec.elapsed_s, (unsigned)rec.duration_s);
+    } else if (state == ECG_STATE_LEADS_OFF) {
         snprintf(extra, sizeof(extra), "LEADS OFF");
     } else if (edge_model_status(&st) && st.bpm > 0.0f) {
         snprintf(extra, sizeof(extra), "%d BPM %c", (int)(st.bpm + 0.5f), st.last);

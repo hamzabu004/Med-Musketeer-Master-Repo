@@ -84,7 +84,8 @@ def test_tc_w04_reboot_restarts_seq():
                      "timestamp": 1761100000})], "alert is not valid"),
     ([line("alert", alert_payload(n_samples=10, samples=alert_payload()["samples"]))], "alert is not valid"),
     ([line("alert", alert_payload(), device="someone-else")], "expected"),
-    ([line("telemetry", {})], "unexpected topic"),
+    ([line("result", {})], "unexpected topic"),
+    ([line("telemetry", {})], "telemetry is not valid"),
     ([line("status", status_payload(revocation_version=3))], "revocation_version"),
     ([line("alert", alert_payload(seq=1)), line("alert", alert_payload(seq=3))], "seq 3 follows 1"),
     ([line("alert", alert_payload(msg_id="0b9d2c55-3bb5-4c4b-9e57-2a43a5d6a6c1", seq=0)),
@@ -96,3 +97,56 @@ def test_tc_w04_reboot_restarts_seq():
 def test_tc_w04_checker_refuses(lines, reason):
     errors = check(lines, DEVICE).errors
     assert errors and reason in errors[-1]
+
+
+# --- H-W05's checker: commands, acks and telemetry (Iteration 5) -------------------------------
+
+def recording_lines(seqs=(0, 1, 2), final_seq=2, recording=None, n=500):
+    from tests.messages import command_ack_payload, ecg_start, telemetry_payload
+    start = ecg_start(30, **({"command_id": recording} if recording else {}))
+    rid = start["command_id"]
+    lines = [line("command", start), line("command_ack", command_ack_payload(rid))]
+    for seq in seqs:
+        extra = {"final": True, "end_reason": "duration"} if seq == final_seq else {}
+        lines.append(line("telemetry", telemetry_payload(rid, seq, n_samples=n, first_sample=seq * n, **extra)))
+    return rid, lines
+
+
+def test_h_w05_a_whole_recording_passes():
+    rid, lines = recording_lines()
+    report = check(lines, DEVICE)
+    assert report.errors == [] and report.warnings == []
+    assert report.counts == {"alert": 0, "status": 0, "command": 1, "command_ack": 1, "telemetry": 3}
+    assert report.recordings == {rid: "duration"}
+
+
+def test_h_w05_a_skipped_chunk_is_a_warning():
+    rid, lines = recording_lines(seqs=(0, 2, 3), final_seq=3)
+    report = check(lines, DEVICE)
+    assert report.errors == [] and report.warnings == [f"recording {rid}: chunks 1..1 skipped"]
+
+
+def test_h_w05_a_chunk_after_the_final_one_fails():
+    _, lines = recording_lines(seqs=(0, 1, 2), final_seq=1)
+    assert any("after the final one" in e for e in check(lines, DEVICE).errors)
+
+
+def test_h_w05_telemetry_without_an_accepted_start_fails():
+    from tests.messages import command_ack_payload
+    rid, lines = recording_lines()
+    lines[1] = line("command_ack", command_ack_payload(rid, "rejected", reason="busy"))
+    assert any("no accepted ecg_start" in e for e in check(lines, DEVICE).errors)
+
+
+def test_h_w05_a_wrong_first_sample_fails():
+    from tests.messages import telemetry_payload
+    rid, lines = recording_lines(seqs=(0,), final_seq=None)
+    lines.append(line("telemetry", telemetry_payload(rid, 1, first_sample=400)))
+    assert any("expected 500" in e for e in check(lines, DEVICE).errors)
+
+
+def test_h_w05_an_ack_that_changes_fails():
+    from tests.messages import command_ack_payload
+    rid, lines = recording_lines(seqs=())
+    lines.append(line("command_ack", command_ack_payload(rid, "rejected", reason="busy")))
+    assert any("acked rejected/busy after accepted/None" in e for e in check(lines, DEVICE).errors)
