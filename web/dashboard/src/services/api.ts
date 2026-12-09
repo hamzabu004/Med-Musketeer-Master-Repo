@@ -46,10 +46,11 @@ export function createApiDataSource(http: Http): DataSource {
       stop: notServed,
     },
 
-    // Not served by the cloud yet (on-demand start/stop is open); screens check isAvailable("ecgRequests").
     recordings: {
-      list: notServed,
-      request: notServed,
+      list: (patientId) => get(`/patients/${id(patientId)}/recordings`),
+      get: (recordingId, afterSeq) => get(`/recordings/${id(recordingId)}`, { after_seq: afterSeq }),
+      start: (patientId, durationS) => post(`/patients/${id(patientId)}/recordings`, { duration_s: durationS }),
+      stop: (recordingId) => post(`/recordings/${id(recordingId)}/stop`),
     },
 
     org: {

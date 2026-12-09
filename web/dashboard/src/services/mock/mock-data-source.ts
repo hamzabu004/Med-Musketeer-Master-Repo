@@ -2,12 +2,12 @@
  * rules the API applies (403 for a role that may not call an endpoint, 404 for a patient outside the
  * caller's reach) and the same state rules (409/422), so screens behave alike in both modes. */
 import { ApiError } from "@/api/errors";
-import type { Account, Alert, AuditEvent, Device, GatewayDetail, Me, NewAccount, OrgGateway, PatientSummary, Person, SegmentDetail } from "@/api/types";
+import type { Account, Alert, AuditEvent, Device, GatewayDetail, Me, NewAccount, OrgGateway, PatientSummary, Person, Recording, RecordingDetail, SegmentDetail } from "@/api/types";
 import type { Role } from "@/auth/roles";
 import { encodeSamples } from "@/lib/ecg";
-import type { AlertQuery, AttackTest, DataSource, RecordingRequest } from "../contracts";
+import type { AlertQuery, AttackTest, DataSource } from "../contracts";
 import { FS_HZ, seededRandom, syntheticEcg } from "./synthetic-ecg";
-import type { MockDevice, MockPatient, MockUser, World } from "./world";
+import type { MockDevice, MockPatient, MockRecording, MockUser, World } from "./world";
 
 export interface Principal {
   user_id: string;
@@ -140,33 +140,68 @@ export function createMockDataSource(world: World, principal: Principal, onChang
    * recording segment appears; one never heard from does not ack, and the command expires after
    * 60 s. Not tied to how long ago it reported: sample `last_seen` is fixed when the world is created
    * and would age out during a long session. The cloud's behaviour is not decided yet (gaps.md). */
-  function advanceRecording(request: RecordingRequest) {
-    const created = Date.parse(request.created_at);
+  const REQUESTED_MS = 2_000; // until the wearable starts streaming
+  const NO_ANSWER_MS = 15_000; // a wearable never heard from does not answer: the command expires
+
+  /** The recording as the API shows it now, and its samples so far. Creates its segment once
+   * streaming starts, so it also appears among the patient's segments. */
+  function recordingNow(r: MockRecording): { view: Recording; samples: Int16Array } {
     const at = Date.now();
-    if (request.status === "sent") {
-      const wearable = world.devices.find((d) => d.device_id === request.device_id);
-      const heard = Boolean(wearable?.last_seen);
-      if (heard && at >= created + 3_000) Object.assign(request, { status: "acked", acked_at: new Date(created + 3_000).toISOString() });
-      else if (!heard && at >= created + 60_000) request.status = "expired";
+    const created = Date.parse(r.created_at);
+    const base: Recording = {
+      recording_id: r.recording_id, patient_id: r.patient_id, device_id: r.device_id, requested_by: r.requested_by,
+      created_at: r.created_at, duration_s: r.duration_s, state: "requested", reason: null, end_reason: null, ended_at: null,
+      stopped_by: r.stopped_by, segment_id: null, fs_hz: null, counts_per_mv: null, lead: null, sensor: null,
+      started_at: null, elapsed_s: null, last_seq: null,
+    };
+    const heard = Boolean(world.devices.find((d) => d.device_id === r.device_id)?.last_seen);
+    if (!r.segment_id && !heard) {
+      return { view: at >= created + NO_ANSWER_MS ? { ...base, state: "expired", reason: "no_answer" } : base, samples: new Int16Array(0) };
     }
-    if (request.status === "acked" && request.segment_id === null) {
-      const start = Date.parse(request.acked_at!) + 1_000;
-      if (at >= start + request.duration_s * 1000) {
-        const segment_id = newId();
-        world.segments.push({
-          segment_id, session_id: newId(), patient_id: request.patient_id, device_id: request.device_id, kind: "recording", fs_hz: FS_HZ, lead: "MLII",
-          started_at: new Date(start).toISOString(), ended_at: new Date(start + request.duration_s * 1000).toISOString(),
-          signal: { bpm: 70 + Math.floor(Math.random() * 20), ectopicEvery: null, seed: Math.floor(Math.random() * 1e6) },
-          attested_by: request.path === "fixed" ? world.devices.find((d) => d.device_id === request.device_id)?.current_gateway_id ?? null : null,
-        });
-        request.segment_id = segment_id;
-        onChange();
-      }
+    if (!r.segment_id && at < created + REQUESTED_MS) {
+      if (r.stopped_at) return { view: { ...base, state: "ended", end_reason: "stop_command", ended_at: r.stopped_at }, samples: new Int16Array(0) };
+      return { view: base, samples: new Int16Array(0) };
     }
-    return request;
+    if (!r.segment_id) {
+      const start = new Date(created + REQUESTED_MS).toISOString();
+      r.segment_id = newId();
+      world.segments.push({
+        segment_id: r.segment_id, session_id: newId(), patient_id: r.patient_id, device_id: r.device_id, kind: "recording", fs_hz: FS_HZ,
+        lead: "MLII", started_at: start, ended_at: start, signal: r.signal,
+        attested_by: world.devices.find((d) => d.device_id === r.device_id)?.current_gateway_id ?? null,
+      });
+      onChange();
+    }
+    const segment = world.segments.find((s) => s.segment_id === r.segment_id)!;
+    const start = Date.parse(segment.started_at);
+    const full = start + r.duration_s * 1000;
+    const endBy = r.stopped_at ? Math.min(Date.parse(r.stopped_at), full) : full;
+    const elapsedMs = Math.max(0, Math.min(at, endBy) - start);
+    const ended = at >= endBy;
+    segment.ended_at = new Date(start + elapsedMs).toISOString();
+    const n = Math.round((elapsedMs / 1000) * FS_HZ);
+    const samples = syntheticEcg(Math.ceil(elapsedMs / 1000), r.signal.bpm, r.signal.ectopicEvery, seededRandom(r.signal.seed)).subarray(0, n);
+    const chunks = Math.floor(n / FS_HZ) + (ended && n % FS_HZ ? 1 : 0);
+    return {
+      view: {
+        ...base, state: ended ? "ended" : "streaming", segment_id: r.segment_id, fs_hz: FS_HZ, counts_per_mv: 200, lead: "MLII",
+        sensor: "SYNTH", started_at: segment.started_at, elapsed_s: elapsedMs / 1000, last_seq: chunks ? chunks - 1 : null,
+        end_reason: ended ? (endBy < full ? "stop_command" : "duration") : null, ended_at: ended ? new Date(endBy).toISOString() : null,
+      },
+      samples: samples.subarray(0, chunks === Math.floor(n / FS_HZ) ? chunks * FS_HZ : n),
+    };
   }
 
-  /** A device as the registry returns it to the system admin: no live status (D9, 2026-11-05). */
+  function chunksAfter(samples: Int16Array, started: string, afterSeq: number) {
+    const count = Math.ceil(samples.length / FS_HZ);
+    return Array.from({ length: Math.max(0, count - afterSeq - 1) }, (_, i) => {
+      const seq = afterSeq + 1 + i;
+      const part = samples.subarray(seq * FS_HZ, (seq + 1) * FS_HZ);
+      return { seq, ts: new Date(Date.parse(started) + seq * 1000).toISOString(), n_samples: part.length,
+               encoding: "int16le-base64" as const, samples: encodeSamples(part) };
+    });
+  }
+
   function registryView(d: MockDevice): Device {
     const { current_mode: _mode, current_gateway_id: _gateway, last_seen: _seen, revocation_version: _version, ...row } = d;
     return row;
@@ -567,30 +602,59 @@ export function createMockDataSource(world: World, principal: Principal, onChang
 
     recordings: {
       list: (patientId) =>
-        answer(["doctor"], () => {
+        answer(["doctor", "patient"], () => {
           patientInScope(patientId);
           return (world.recordings ?? [])
             .filter((r) => r.patient_id === patientId)
-            .map(advanceRecording)
+            .map((r) => recordingNow(r).view)
             .sort((a, b) => b.created_at.localeCompare(a.created_at));
         }),
-      request: (patientId, durationS) =>
+      get: (recordingId, afterSeq) =>
+        answer(["doctor", "patient"], (): RecordingDetail => {
+          const recording = (world.recordings ?? []).find((r) => r.recording_id === recordingId);
+          if (!recording) throw notFound("recording");
+          try {
+            patientInScope(recording.patient_id);
+          } catch {
+            throw notFound("recording");
+          }
+          const { view, samples } = recordingNow(recording);
+          const chunks = afterSeq === undefined || view.started_at === null ? [] : chunksAfter(samples, view.started_at, afterSeq);
+          return { ...view, chunks };
+        }),
+      start: (patientId, durationS) =>
         answer(["doctor"], () => {
           const patient = patientInScope(patientId);
           if (!Number.isInteger(durationS) || durationS < 10 || durationS > 300) throw invalid("duration_s: between 10 and 300 seconds");
           const assignment = currentWearable(patient.patient_id);
-          if (!assignment) throw conflict("the patient has no wearable issued");
+          if (!assignment) throw conflict("the patient has no wearable");
           const wearable = world.devices.find((d) => d.device_id === assignment.device_id)!;
           if (wearable.status !== "active") throw conflict(`the wearable is ${wearable.status}`);
+          if (wearable.current_mode !== "fixed") throw conflict("the wearable is not reachable on the fixed path");
           world.recordings ??= [];
-          const open = world.recordings.map(advanceRecording).find((r) => r.patient_id === patientId && (r.status === "sent" || (r.status === "acked" && r.segment_id === null)));
-          if (open) throw conflict("a recording is already in progress for this patient");
-          const request: RecordingRequest = {
-            command_id: newId(), patient_id: patientId, device_id: wearable.device_id, issued_by: principal.user_id, type: "ecg_recording",
-            path: wearable.current_mode === "mobile" ? "mobile" : "fixed", status: "sent", created_at: now(), acked_at: null, duration_s: durationS, segment_id: null,
+          const open = world.recordings.some((r) => r.device_id === wearable.device_id &&
+            ["requested", "streaming"].includes(recordingNow(r).view.state));
+          if (open) throw conflict("a recording of this wearable is already open");
+          const recording: MockRecording = {
+            recording_id: newId(), patient_id: patientId, device_id: wearable.device_id, requested_by: principal.user_id,
+            created_at: now(), duration_s: durationS, stopped_at: null, stopped_by: null, segment_id: null,
+            signal: { bpm: 68 + Math.floor(Math.random() * 20), ectopicEvery: 11, seed: Math.floor(Math.random() * 1e6) },
           };
-          world.recordings.push(request);
-          return request;
+          world.recordings.push(recording);
+          return recordingNow(recording).view;
+        }, true),
+      stop: (recordingId) =>
+        answer(["doctor"], () => {
+          const recording = (world.recordings ?? []).find((r) => r.recording_id === recordingId);
+          if (!recording) throw notFound("recording");
+          try {
+            patientInScope(recording.patient_id);
+          } catch {
+            throw notFound("recording");
+          }
+          if (!["requested", "streaming"].includes(recordingNow(recording).view.state)) throw conflict("the recording is not open");
+          Object.assign(recording, { stopped_at: now(), stopped_by: principal.user_id });
+          return recordingNow(recording).view;
         }, true),
     },
 

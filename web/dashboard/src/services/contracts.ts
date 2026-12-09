@@ -18,6 +18,8 @@ import type {
   Grant,
   Me,
   NewAccount,
+  Recording,
+  RecordingDetail,
   OrgDevice,
   OrgGateway,
   Organisation,
@@ -50,24 +52,6 @@ export interface AttackTestIn {
   attack_type: string;
   target_device_id: string;
   params: Record<string, unknown>;
-}
-
-/** An on-demand ECG recording a doctor requested (stack.md ADR-1): a `commands` row sent to the
- * patient's wearable (sent, acked by the wearable, or expired), and the `recording` segment that
- * references it once the wearable has streamed it. Not served by the cloud yet: how a recording
- * starts and stops is open (gaps.md), so this shape is provisional, modelled on the schema. */
-export interface RecordingRequest {
-  command_id: string;
-  patient_id: string;
-  device_id: string;
-  issued_by: string;
-  type: "ecg_recording";
-  path: "fixed" | "mobile";
-  status: "sent" | "acked" | "expired";
-  created_at: string;
-  acked_at: string | null;
-  duration_s: number;
-  segment_id: string | null;
 }
 
 export interface AlertQuery {
@@ -153,9 +137,13 @@ export interface DataSource {
     segment(segmentId: string): Promise<SegmentDetail>;
   };
 
-  /** Doctor: on-demand recordings of their own patients (capability "ecgRequests"). */
+  /** On-demand ECG (Iteration 5, capability "ecgRequests"): the patient's doctor starts and stops a
+   * live recording; the doctor and the patient (self) list and watch it. */
   recordings: {
-    list(patientId: string): Promise<RecordingRequest[]>;
-    request(patientId: string, durationS: number): Promise<RecordingRequest>;
+    list(patientId: string): Promise<Recording[]>;
+    /** The recording's state; with afterSeq, also its chunks after that seq (-1: all). */
+    get(recordingId: string, afterSeq?: number): Promise<RecordingDetail>;
+    start(patientId: string, durationS: number): Promise<Recording>;
+    stop(recordingId: string): Promise<Recording>;
   };
 }

@@ -1810,6 +1810,211 @@
     }
    }
   },
+  "/patients/{patient_id}/recordings": {
+   "post": {
+    "tags": [
+     "recordings"
+    ],
+    "summary": "Start Recording",
+    "description": "Doctor: start a live recording of their patient's wearable for duration_s (10 to 300 s).",
+    "operationId": "start_recording_patients__patient_id__recordings_post",
+    "parameters": [
+     {
+      "name": "patient_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Patient Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RecordingRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Recording"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "recordings"
+    ],
+    "summary": "Patient Recordings",
+    "description": "Doctor (their patient) and patient (self): recordings, newest first.",
+    "operationId": "patient_recordings_patients__patient_id__recordings_get",
+    "parameters": [
+     {
+      "name": "patient_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Patient Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Recording"
+         },
+         "title": "Response Patient Recordings Patients  Patient Id  Recordings Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recordings/{recording_id}": {
+   "get": {
+    "tags": [
+     "recordings"
+    ],
+    "summary": "Recording Detail",
+    "description": "The recording's state. With after_seq, also its chunks after that seq (-1: from the start), for\na live view that polls once a second.",
+    "operationId": "recording_detail_recordings__recording_id__get",
+    "parameters": [
+     {
+      "name": "recording_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recording Id"
+      }
+     },
+     {
+      "name": "after_seq",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "minimum": -1
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "After Seq"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecordingDetail"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recordings/{recording_id}/stop": {
+   "post": {
+    "tags": [
+     "recordings"
+    ],
+    "summary": "Stop Recording",
+    "description": "Doctor: stop an open recording of their patient. The wearable sends what it has and ends it.",
+    "operationId": "stop_recording_recordings__recording_id__stop_post",
+    "parameters": [
+     {
+      "name": "recording_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recording Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Recording"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/directory": {
    "get": {
     "tags": [
@@ -3543,6 +3748,433 @@
      "family_name"
     ],
     "title": "PersonIn"
+   },
+   "Recording": {
+    "properties": {
+     "recording_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Recording Id"
+     },
+     "patient_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Patient Id"
+     },
+     "device_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Device Id"
+     },
+     "requested_by": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Requested By"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "duration_s": {
+      "type": "integer",
+      "title": "Duration S"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "requested",
+       "streaming",
+       "ended",
+       "rejected",
+       "expired"
+      ],
+      "title": "State"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "end_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End Reason"
+     },
+     "ended_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ended At"
+     },
+     "stopped_by": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stopped By"
+     },
+     "segment_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Segment Id"
+     },
+     "fs_hz": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fs Hz"
+     },
+     "counts_per_mv": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Counts Per Mv"
+     },
+     "lead": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lead"
+     },
+     "sensor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sensor"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "elapsed_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Elapsed S"
+     },
+     "last_seq": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Seq"
+     }
+    },
+    "type": "object",
+    "required": [
+     "recording_id",
+     "patient_id",
+     "device_id",
+     "requested_by",
+     "created_at",
+     "duration_s",
+     "state",
+     "reason",
+     "end_reason",
+     "ended_at",
+     "stopped_by",
+     "segment_id",
+     "fs_hz",
+     "counts_per_mv",
+     "lead",
+     "sensor",
+     "started_at",
+     "elapsed_s",
+     "last_seq"
+    ],
+    "title": "Recording"
+   },
+   "RecordingDetail": {
+    "properties": {
+     "recording_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Recording Id"
+     },
+     "patient_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Patient Id"
+     },
+     "device_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Device Id"
+     },
+     "requested_by": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Requested By"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "duration_s": {
+      "type": "integer",
+      "title": "Duration S"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "requested",
+       "streaming",
+       "ended",
+       "rejected",
+       "expired"
+      ],
+      "title": "State"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "end_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End Reason"
+     },
+     "ended_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ended At"
+     },
+     "stopped_by": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stopped By"
+     },
+     "segment_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Segment Id"
+     },
+     "fs_hz": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fs Hz"
+     },
+     "counts_per_mv": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Counts Per Mv"
+     },
+     "lead": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lead"
+     },
+     "sensor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sensor"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "elapsed_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Elapsed S"
+     },
+     "last_seq": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Seq"
+     },
+     "chunks": {
+      "items": {
+       "$ref": "#/components/schemas/Chunk"
+      },
+      "type": "array",
+      "title": "Chunks"
+     }
+    },
+    "type": "object",
+    "required": [
+     "recording_id",
+     "patient_id",
+     "device_id",
+     "requested_by",
+     "created_at",
+     "duration_s",
+     "state",
+     "reason",
+     "end_reason",
+     "ended_at",
+     "stopped_by",
+     "segment_id",
+     "fs_hz",
+     "counts_per_mv",
+     "lead",
+     "sensor",
+     "started_at",
+     "elapsed_s",
+     "last_seq",
+     "chunks"
+    ],
+    "title": "RecordingDetail"
+   },
+   "RecordingRequest": {
+    "properties": {
+     "duration_s": {
+      "type": "integer",
+      "maximum": 300,
+      "minimum": 10,
+      "title": "Duration S",
+      "default": 60
+     }
+    },
+    "type": "object",
+    "title": "RecordingRequest"
    },
    "RevocationListState": {
     "properties": {

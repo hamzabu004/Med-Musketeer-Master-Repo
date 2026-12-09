@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 import { signIn, signOut } from "./zitadel";
 
 /** The doctor's and patient's screens against the real cloud: alerts and ECG from seed-dev, decoded
- * from the API's int16le-base64 chunks; an acknowledgement that persists; on-demand recording said
- * to be unavailable rather than faked. */
+ * from the API's int16le-base64 chunks; an acknowledgement that persists; the live ECG panel served
+ * by the API (a recording needs a real wearable streaming: H-W07). */
 test("the doctor reads an alert's real ECG and acknowledges it; the patient then sees who did", async ({ page }) => {
   await signIn(page, "doctor1@medmusketeer.example");
   await expect(page).toHaveURL(/\/doctor\/dashboard$/);
@@ -22,7 +22,8 @@ test("the doctor reads an alert's real ECG and acknowledges it; the patient then
 
   await page.getByRole("link", { name: /P-1001's page/ }).click();
   await expect(page.getByText("Fixed path, through a gateway")).toBeVisible();
-  await expect(page.getByText("On-demand recording is not available yet")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Live ECG" })).toBeVisible();
+  await expect(page.getByText("On-demand recording is not available yet")).toHaveCount(0);
   await expect(page.getByRole("table", { name: "ECG segments" }).getByRole("row")).toHaveCount(4);
 
   await signOut(page);

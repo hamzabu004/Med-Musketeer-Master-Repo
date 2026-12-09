@@ -14,6 +14,7 @@ import { useResource } from "@/lib/use-resource";
 import { AlertTable } from "../care/alert-table";
 import { ALERT_LIMIT } from "../care/limits";
 import { ALERT_POLL_MS, usePolling } from "../care/use-polling";
+import { PatientLiveRecording } from "../care/recording-panel";
 import { SegmentTable } from "../care/segment-table";
 
 function MedicalNotice() {
@@ -113,6 +114,7 @@ export function PatientRecordings() {
   return (
     <section className="mx-auto max-w-6xl space-y-5">
       <PageIntro title="ECG Recordings" description="Your ECG: the segments behind alerts, and recordings your doctor requested." />
+      {patientId && <PatientLiveRecording patientId={patientId} />}
       <Loaded resource={resource} label="Loading your ECG">
         {(segments) => <SegmentTable segments={segments} href={(s) => `/patient/ecg/${s.segment_id}`} />}
       </Loaded>

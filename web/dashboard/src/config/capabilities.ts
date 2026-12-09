@@ -13,7 +13,7 @@ export const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
 export type Capability = "ecgRequests" | "attackTests" | "alertStream";
 
 const servedByApi: Record<Capability, boolean> = {
-  ecgRequests: false, // on-demand ECG: start/stop design open
+  ecgRequests: true, // on-demand ECG (Iteration 5)
   attackTests: false, // Iteration 5
   alertStream: false, // alert push needs ingestion (Slice 5); the dashboard polls meanwhile
 };

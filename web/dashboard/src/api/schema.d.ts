@@ -636,6 +636,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/patients/{patient_id}/recordings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Patient Recordings
+         * @description Doctor (their patient) and patient (self): recordings, newest first.
+         */
+        get: operations["patient_recordings_patients__patient_id__recordings_get"];
+        put?: never;
+        /**
+         * Start Recording
+         * @description Doctor: start a live recording of their patient's wearable for duration_s (10 to 300 s).
+         */
+        post: operations["start_recording_patients__patient_id__recordings_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recordings/{recording_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recording Detail
+         * @description The recording's state. With after_seq, also its chunks after that seq (-1: from the start), for
+         *     a live view that polls once a second.
+         */
+        get: operations["recording_detail_recordings__recording_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recordings/{recording_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Recording
+         * @description Doctor: stop an open recording of their patient. The wearable sends what it has and ends it.
+         */
+        post: operations["stop_recording_recordings__recording_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/directory": {
         parameters: {
             query?: never;
@@ -1395,6 +1460,134 @@ export interface components {
             given_name: string;
             /** Family Name */
             family_name: string;
+        };
+        /** Recording */
+        Recording: {
+            /**
+             * Recording Id
+             * Format: uuid
+             */
+            recording_id: string;
+            /**
+             * Patient Id
+             * Format: uuid
+             */
+            patient_id: string;
+            /**
+             * Device Id
+             * Format: uuid
+             */
+            device_id: string;
+            /**
+             * Requested By
+             * Format: uuid
+             */
+            requested_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Duration S */
+            duration_s: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "requested" | "streaming" | "ended" | "rejected" | "expired";
+            /** Reason */
+            reason: string | null;
+            /** End Reason */
+            end_reason: string | null;
+            /** Ended At */
+            ended_at: string | null;
+            /** Stopped By */
+            stopped_by: string | null;
+            /** Segment Id */
+            segment_id: string | null;
+            /** Fs Hz */
+            fs_hz: number | null;
+            /** Counts Per Mv */
+            counts_per_mv: number | null;
+            /** Lead */
+            lead: string | null;
+            /** Sensor */
+            sensor: string | null;
+            /** Started At */
+            started_at: string | null;
+            /** Elapsed S */
+            elapsed_s: number | null;
+            /** Last Seq */
+            last_seq: number | null;
+        };
+        /** RecordingDetail */
+        RecordingDetail: {
+            /**
+             * Recording Id
+             * Format: uuid
+             */
+            recording_id: string;
+            /**
+             * Patient Id
+             * Format: uuid
+             */
+            patient_id: string;
+            /**
+             * Device Id
+             * Format: uuid
+             */
+            device_id: string;
+            /**
+             * Requested By
+             * Format: uuid
+             */
+            requested_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Duration S */
+            duration_s: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "requested" | "streaming" | "ended" | "rejected" | "expired";
+            /** Reason */
+            reason: string | null;
+            /** End Reason */
+            end_reason: string | null;
+            /** Ended At */
+            ended_at: string | null;
+            /** Stopped By */
+            stopped_by: string | null;
+            /** Segment Id */
+            segment_id: string | null;
+            /** Fs Hz */
+            fs_hz: number | null;
+            /** Counts Per Mv */
+            counts_per_mv: number | null;
+            /** Lead */
+            lead: string | null;
+            /** Sensor */
+            sensor: string | null;
+            /** Started At */
+            started_at: string | null;
+            /** Elapsed S */
+            elapsed_s: number | null;
+            /** Last Seq */
+            last_seq: number | null;
+            /** Chunks */
+            chunks: components["schemas"]["Chunk"][];
+        };
+        /** RecordingRequest */
+        RecordingRequest: {
+            /**
+             * Duration S
+             * @default 60
+             */
+            duration_s: number;
         };
         /**
          * RevocationListState
@@ -2797,6 +2990,136 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SegmentDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patient_recordings_patients__patient_id__recordings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                patient_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recording"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_recording_patients__patient_id__recordings_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                patient_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordingRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recording"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recording_detail_recordings__recording_id__get: {
+        parameters: {
+            query?: {
+                after_seq?: number | null;
+            };
+            header?: never;
+            path: {
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_recording_recordings__recording_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recording"];
                 };
             };
             /** @description Validation Error */

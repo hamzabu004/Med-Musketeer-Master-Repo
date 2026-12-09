@@ -32,17 +32,41 @@ test.describe("doctor", () => {
     expect(new Set(marks).size).toBe(3);
   });
 
-  test("requests an on-demand recording and views it once recorded", async ({ page }) => {
+  test("TC-D16: starts a live ECG, watches it arrive, stops it, and opens the recording", async ({ page }) => {
     await page.goto("/doctor/patients");
-    await page.getByRole("link", { name: "P-1002" }).click();
-    await page.getByLabel("Length").selectOption("10");
-    await page.getByRole("button", { name: "Request recording" }).click();
-    await expect(page.getByText("Sent to the wearable").or(page.getByText("Recording", { exact: true }))).toBeVisible();
+    await page.getByRole("link", { name: "P-1001" }).click(); // on the fixed path (P-1002 is on the mobile path: 409)
+    await page.getByLabel("Length").selectOption("60");
+    await page.getByRole("button", { name: "Start recording" }).click();
     await expect(page.getByRole("button", { name: "Recording in progress" })).toBeDisabled();
-    await expect(page.getByText("Recorded", { exact: true })).toBeVisible({ timeout: 25_000 });
-    await page.getByRole("link", { name: "View ECG" }).first().click();
+    await expect(page.getByText("Streaming").first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("img", { name: /Live ECG, last/ })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/\d+ s received/)).toBeVisible();
+    await page.getByRole("button", { name: "Stop recording" }).click();
+    await page.getByRole("button", { name: "Confirm stop" }).click();
+    await expect(page.getByText("Ended: stopped").first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("button", { name: "Start recording" })).toBeEnabled();
+    await page.getByRole("list", { name: "Recent recordings" }).getByRole("link", { name: "View ECG" }).first().click();
     await expect(page.getByRole("heading", { name: "On-demand recording" })).toBeVisible();
-    await expect(page.getByRole("img", { name: /10\.0 s at 360 Hz/ })).toBeVisible();
+    await expect(page.getByRole("img", { name: /at 360 Hz/ })).toBeVisible();
+  });
+
+  test("TC-D16: the patient watches the recording their doctor started", async ({ page }) => {
+    await page.goto("/doctor/patients");
+    await page.getByRole("link", { name: "P-1001" }).click();
+    await page.getByLabel("Length").selectOption("120");
+    await page.getByRole("button", { name: "Start recording" }).click();
+    await expect(page.getByRole("button", { name: "Recording in progress" })).toBeDisabled();
+    // Signing out resets the sample data, so the tab's sample user becomes the patient instead: the
+    // same world, as if the patient were watching at the same time.
+    await page.evaluate(() => {
+      const world = JSON.parse(sessionStorage.getItem("medmusketeer:dashboard:sample-world")!);
+      const patient = world.users.find((u: { email: string }) => u.email.startsWith("patient1@"));
+      sessionStorage.setItem("medmusketeer:dashboard:sample-user", patient.user_id);
+    });
+    await page.goto("/patient/ecg");
+    await expect(page.getByRole("heading", { name: "Your doctor is recording your ECG" })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("img", { name: /Live ECG, last/ })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("button", { name: /Stop|Start/ })).toHaveCount(0); // watch only (D-10)
   });
 
   test("sees only their own patients, and every doctor page fits the screen", async ({ page }) => {

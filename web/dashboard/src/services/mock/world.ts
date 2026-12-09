@@ -13,7 +13,7 @@ import type {
   WearableAssignment,
 } from "@/api/types";
 import type { Role } from "@/auth/roles";
-import type { AttackTest, RecordingRequest } from "../contracts";
+import type { AttackTest } from "../contracts";
 
 export interface MockUser {
   user_id: string;
@@ -48,6 +48,21 @@ export interface MockSegment {
   /** How to generate its ECG: beats per minute, an ectopic beat every n beats, a random seed. */
   signal: { bpm: number; ectopicEvery: number | null; seed: number };
   attested_by: string | null;
+}
+
+/** An on-demand recording (Iteration 5). Its state and chunks follow from the clock, as the wearable
+ * would stream them: requested for 2 s, then 1 s chunks until its duration or a stop. */
+export interface MockRecording {
+  recording_id: string;
+  patient_id: string;
+  device_id: string;
+  requested_by: string;
+  created_at: string;
+  duration_s: number;
+  stopped_at: string | null;
+  stopped_by: string | null;
+  segment_id: string | null;
+  signal: { bpm: number; ectopicEvery: number | null; seed: number };
 }
 
 export interface MockClassification {
@@ -109,7 +124,7 @@ export interface World {
   securityEvents: SecurityEvent[];
   audit: AuditEvent[];
   attackTests: AttackTest[];
-  recordings: RecordingRequest[];
+  recordings: MockRecording[];
   exports: number;
   /** The wearable revocation list's version (D16); sample data publishes every version at once. */
   revocation: { version: number; published_at: string };
@@ -275,9 +290,10 @@ export function createWorld(now = Date.now()): World {
     started_at: new Date(recordedAt + 4_000).toISOString(), ended_at: new Date(recordedAt + 34_000).toISOString(),
     signal: { bpm: 72, ectopicEvery: 9, seed: seed++ }, attested_by: gateway,
   });
-  const recordings: RecordingRequest[] = [{
-    command_id: mockId(ID.command, 1), patient_id: p1, device_id: wearables[0], issued_by: doctor1, type: "ecg_recording", path: "fixed",
-    status: "acked", created_at: new Date(recordedAt).toISOString(), acked_at: new Date(recordedAt + 3_000).toISOString(), duration_s: 30, segment_id: recordingSegment,
+  const recordings: MockRecording[] = [{
+    recording_id: mockId(ID.command, 1), patient_id: p1, device_id: wearables[0], requested_by: doctor1,
+    created_at: new Date(recordedAt).toISOString(), duration_s: 30, stopped_at: null, stopped_by: null, segment_id: recordingSegment,
+    signal: { bpm: 72, ectopicEvery: 9, seed: 4242 },
   }];
 
   const securityEvents: SecurityEvent[] = ([

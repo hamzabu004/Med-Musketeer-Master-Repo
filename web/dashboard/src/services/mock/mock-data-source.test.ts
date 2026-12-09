@@ -171,26 +171,43 @@ describe("sample data, org admin (Phase 5)", () => {
   });
 });
 
-describe("sample data, on-demand recordings (Phase 6)", () => {
-  it("acks, records for the requested time, then serves the recording segment; one at a time", async () => {
-    vi.setSystemTime(Date.parse("2026-10-25T13:00:00Z")); // an hour into the session: a wearable that reported still acks (Phase 6 review)
+describe("sample data, on-demand recordings (Iteration 5)", () => {
+  it("streams for the requested time, chunk by chunk, then ends; one at a time", async () => {
+    vi.setSystemTime(Date.parse("2026-10-25T13:00:00Z")); // an hour into the session: a wearable that reported answers
     const doctor = as("doctor1");
-    const request = await doctor.recordings.request(patientId("P-1001"), 10);
-    expect(request.status).toBe("sent");
-    expect(await statusOf(doctor.recordings.request(patientId("P-1001"), 10))).toBe(409); // already in progress
-    await vi.advanceTimersByTimeAsync(3_500);
-    expect((await doctor.recordings.list(patientId("P-1001")))[0]).toMatchObject({ status: "acked", segment_id: null });
-    await vi.advanceTimersByTimeAsync(12_000);
-    const [done] = await doctor.recordings.list(patientId("P-1001"));
+    const started = await doctor.recordings.start(patientId("P-1001"), 10);
+    expect(started.state).toBe("requested");
+    expect(await statusOf(doctor.recordings.start(patientId("P-1001"), 10))).toBe(409); // already open
+    await vi.advanceTimersByTimeAsync(5_500); // 2 s requested, then 3.5 s of ECG
+    const live = await doctor.recordings.get(started.recording_id, -1);
+    expect(live).toMatchObject({ state: "streaming", last_seq: 2, counts_per_mv: 200 });
+    expect(live.chunks.map((c) => c.seq)).toEqual([0, 1, 2]);
+    expect((await doctor.recordings.get(started.recording_id, 1)).chunks[0].seq).toBe(2); // only chunks after seq 1
+    await vi.advanceTimersByTimeAsync(8_000);
+    const done = await doctor.recordings.get(started.recording_id, -1);
+    expect(done).toMatchObject({ state: "ended", end_reason: "duration", last_seq: 9 });
+    expect(stitchChunks(done.chunks).length).toBe(10 * done.fs_hz!);
     const segment = await doctor.care.segment(done.segment_id!);
     expect(segment.kind).toBe("recording");
-    expect(stitchChunks(segment.chunks).length).toBe(10 * segment.fs_hz);
   });
 
-  it("refuses a patient without a wearable, another doctor's patient, and the patient themselves", async () => {
-    expect(await statusOf(as("doctor2").recordings.request(patientId("P-1003"), 30))).toBe(409); // P-1003 has no wearable
-    expect(await statusOf(as("doctor2").recordings.request(patientId("P-1001"), 30))).toBe(404);
-    expect(await statusOf(as("patient1").recordings.list(patientId("P-1001")))).toBe(403);
+  it("stops early on the doctor's stop, and the patient watches the same recording", async () => {
+    vi.setSystemTime(Date.parse("2026-10-25T13:00:00Z"));
+    const doctor = as("doctor1");
+    const started = await doctor.recordings.start(patientId("P-1001"), 60);
+    await vi.advanceTimersByTimeAsync(4_000);
+    const patient = as("patient1");
+    expect((await patient.recordings.get(started.recording_id, -1)).chunks.length).toBe(2);
+    expect((await doctor.recordings.stop(started.recording_id)).state).toBe("ended");
+    expect((await patient.recordings.list(patientId("P-1001")))[0]).toMatchObject({ state: "ended", end_reason: "stop_command" });
+    expect(await statusOf(doctor.recordings.stop(started.recording_id))).toBe(409);
+  });
+
+  it("refuses a patient without a wearable, another doctor's patient, and starts by the patient", async () => {
+    expect(await statusOf(as("doctor2").recordings.start(patientId("P-1003"), 30))).toBe(409); // P-1003 has no wearable
+    expect(await statusOf(as("doctor2").recordings.start(patientId("P-1001"), 30))).toBe(404);
+    expect(await statusOf(as("patient1").recordings.start(patientId("P-1001"), 30))).toBe(403);
+    expect(await statusOf(as("orgadmin").recordings.list(patientId("P-1001")))).toBe(403);
   });
 });
 

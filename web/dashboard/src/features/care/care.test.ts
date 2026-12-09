@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { stripGeometry } from "@/components/charts/ecg-waveform";
 import { beatLabel } from "@/lib/labels";
 import { countLabel } from "./limits";
-import type { RecordingRequest } from "@/services/contracts";
+import { appendChunks, emptyBuffer } from "./live-ecg";
 import { recordingState } from "./recording-panel";
+import { encodeSamples } from "@/lib/ecg";
 import { markRendered, RENDER_MARK } from "./render-mark";
 
 describe("the ECG strip keeps paper proportions", () => {
@@ -18,16 +19,30 @@ describe("the ECG strip keeps paper proportions", () => {
   });
 });
 
-describe("recording requests read as the command's state", () => {
-  const request = (extra: Partial<RecordingRequest>): RecordingRequest => ({
-    command_id: "c", patient_id: "p", device_id: "d", issued_by: "u", type: "ecg_recording", path: "fixed", status: "sent",
-    created_at: "2026-10-26T00:00:00Z", acked_at: null, duration_s: 30, segment_id: null, ...extra,
+describe("TC-D15: a recording reads as its state", () => {
+  const r = (state: string, extra: { reason?: string; end_reason?: string } = {}) =>
+    recordingState({ state: state as never, reason: extra.reason ?? null, end_reason: extra.end_reason ?? null });
+  it("is open while requested or streaming, closed otherwise, with the reason in words", () => {
+    expect(r("requested")).toMatchObject({ label: "Sent to the wearable", open: true });
+    expect(r("streaming")).toMatchObject({ label: "Streaming", open: true });
+    expect(r("ended", { end_reason: "stop_command" })).toMatchObject({ label: "Ended: stopped", tone: "healthy", open: false });
+    expect(r("ended", { end_reason: "lost" })).toMatchObject({ label: "Ended: connection lost", tone: "offline" });
+    expect(r("rejected", { reason: "busy" })).toMatchObject({ label: "Refused: already recording", tone: "critical", open: false });
+    expect(r("expired", { reason: "not_delivered" })).toMatchObject({ label: "Could not be sent", open: false });
+    expect(r("expired", { reason: "no_answer" }).label).toBe("No answer from the wearable");
   });
-  it("is open until the segment arrives, and closed when it expires", () => {
-    expect(recordingState(request({})).open).toBe(true);
-    expect(recordingState(request({ status: "acked", acked_at: "2026-10-26T00:00:03Z" }))).toMatchObject({ label: "Recording", open: true });
-    expect(recordingState(request({ status: "acked", segment_id: "s" }))).toMatchObject({ label: "Recorded", open: false });
-    expect(recordingState(request({ status: "expired" }))).toMatchObject({ label: "No answer from the wearable", open: false });
+});
+
+describe("TC-D15: the live strip appends chunks in order", () => {
+  const chunk = (seq: number, values: number[]) => ({ seq, ts: "2026-12-09T00:00:00Z", n_samples: values.length,
+                                                       encoding: "int16le-base64" as const, samples: encodeSamples(values) });
+  it("appends newer chunks, ignores repeats, and records gaps", () => {
+    let buffer = appendChunks(emptyBuffer, [chunk(1, [3, 4]), chunk(0, [1, 2])]);
+    expect(Array.from(buffer.samples)).toEqual([1, 2, 3, 4]);
+    buffer = appendChunks(buffer, [chunk(1, [9, 9]), chunk(3, [7, 8])]);
+    expect(Array.from(buffer.samples)).toEqual([1, 2, 3, 4, 7, 8]);
+    expect(buffer).toMatchObject({ lastSeq: 3, missing: [2] });
+    expect(appendChunks(buffer, [])).toBe(buffer);
   });
 });
 
