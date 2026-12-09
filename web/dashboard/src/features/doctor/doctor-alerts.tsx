@@ -7,10 +7,9 @@ import { Field, Select } from "@/components/ui/form";
 import { Notice } from "@/components/ui/notice";
 import { Loaded } from "@/components/ui/page-state";
 import { PageIntro } from "@/components/ui/page-intro";
-import { formatDateTime } from "@/lib/date-time";
 import { useResource } from "@/lib/use-resource";
 import { AlertTable } from "../care/alert-table";
-import { ALERT_LIMIT, countLabel } from "../care/limits";
+import { ALERT_LIMIT } from "../care/limits";
 import { ALERT_POLL_MS, usePolling } from "../care/use-polling";
 import { useAcknowledge } from "./use-acknowledge";
 import { useCareContext, useCareNames } from "./care-context";
@@ -26,7 +25,7 @@ export function DoctorAlerts() {
 
   return (
     <section className="mx-auto max-w-7xl space-y-5">
-      <PageIntro title="Alerts" description="Alerts of your patients, newest first. Acknowledge each one once you have reviewed it; every alert needs a doctor's acknowledgement." />
+      <PageIntro title="Alerts" description="Your patients' alerts, newest first. Acknowledge each one after reviewing it." />
       <div className="grid gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 sm:max-w-xs">
         <Field label="Show">
           <Select value={show} onChange={(e) => setShow(e.target.value as "open" | "all")}>
@@ -39,8 +38,8 @@ export function DoctorAlerts() {
       <Loaded resource={context} label="Loading your patients">
         {({ patients, people }) => (
           <Loaded resource={alerts} label="Loading alerts">
-            {(list, { fetchedAt }) => (
-              <Inbox alerts={list} patients={patients} people={people} fetchedAt={fetchedAt} openedAt={openedAt} onAcknowledge={acknowledge} isPending={isPending} />
+            {(list) => (
+              <Inbox alerts={list} patients={patients} people={people} openedAt={openedAt} onAcknowledge={acknowledge} isPending={isPending} />
             )}
           </Loaded>
         )}
@@ -49,11 +48,10 @@ export function DoctorAlerts() {
   );
 }
 
-function Inbox({ alerts, patients, people, fetchedAt, openedAt, onAcknowledge, isPending }: {
+function Inbox({ alerts, patients, people, openedAt, onAcknowledge, isPending }: {
   alerts: Alert[];
   patients: PatientSummary[];
   people: Person[];
-  fetchedAt: number;
   openedAt: number;
   onAcknowledge: (alert: Alert) => void;
   isPending: (alert: Alert) => boolean;
@@ -62,9 +60,8 @@ function Inbox({ alerts, patients, people, fetchedAt, openedAt, onAcknowledge, i
   const fresh = alerts.filter((a) => !a.acknowledged_at && Date.parse(a.created_at) > openedAt).length;
   return (
     <>
-      <p className="text-xs text-[var(--color-text-muted)]" aria-live="polite">
-        {fresh > 0 && <strong className="mr-2 text-[var(--color-critical)]">{fresh} new since you opened this page.</strong>}
-        {countLabel(alerts.length)} {alerts.length === 1 ? "alert" : "alerts"}. Updated {formatDateTime(new Date(fetchedAt).toISOString())}; checks again every {ALERT_POLL_MS / 1000} s.
+      <p className="text-sm font-medium text-[var(--color-critical)]" aria-live="polite">
+        {fresh > 0 && `${fresh} new ${fresh === 1 ? "alert" : "alerts"}`}
       </p>
       <AlertTable
         alerts={alerts}
@@ -73,7 +70,7 @@ function Inbox({ alerts, patients, people, fetchedAt, openedAt, onAcknowledge, i
         acknowledgedBy={names.person}
         onAcknowledge={onAcknowledge}
         isPending={isPending}
-        empty={{ title: "Nothing to acknowledge", description: "New alerts of your patients appear here within seconds of arriving." }}
+        empty={{ title: "Nothing to acknowledge", description: "New alerts from your patients will appear here." }}
       />
     </>
   );

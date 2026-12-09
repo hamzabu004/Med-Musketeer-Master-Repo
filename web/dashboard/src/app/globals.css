@@ -29,12 +29,13 @@
   --color-offline: #697586;
   --color-info: #1565a7;
 
-  --radius-xs: 2px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
+  /* Nested radii: controls inside a card sit at card radius minus its padding. */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
 
-  /* Optional only when a raised layer truly needs separation. */
-  --shadow-hard: 2px 2px 0 rgba(7, 26, 45, 0.18);
+  /* Only for layers that float over the page: menus, toasts, the mobile drawer. */
+  --shadow-raised: 0 1px 2px rgba(16, 32, 51, 0.06), 0 8px 24px rgba(16, 32, 51, 0.1);
 
   --sidebar-expanded: 244px;
   --sidebar-collapsed: 64px;

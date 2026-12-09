@@ -22,9 +22,9 @@ export const theme = {
     navText: "#DCE7EF",
   },
   radius: {
-    xs: 2,
-    sm: 4,
-    md: 6,
+    xs: 4,
+    sm: 8,
+    md: 12,
   },
   sidebar: {
     expanded: 244,

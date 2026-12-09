@@ -79,7 +79,7 @@ function Body({ patient, patients, disorders, devices, alerts, open, segments, p
       <div className="grid gap-4 lg:grid-cols-2">
         <WearableStatus wearable={wearable} />
         <Card className="space-y-2 p-4">
-          <h3 className="font-semibold">Known disorders</h3>
+          <h3 className="font-medium">Known disorders</h3>
           {disorders.length ? (
             <ul className="list-disc pl-5 text-sm">{disorders.map((d) => <li key={d.disorder}>{d.disorder}</li>)}</ul>
           ) : (
@@ -96,10 +96,10 @@ function Body({ patient, patients, disorders, devices, alerts, open, segments, p
         acknowledgedBy={names.person}
         onAcknowledge={onAcknowledge}
         isPending={isPending}
-        empty={{ title: "No alerts", description: "Alerts raised by this patient's wearable appear here." }}
+        empty={{ title: "No alerts", description: "This patient's alerts will appear here." }}
       />
       {alerts.length >= LISTED && <p className="text-xs text-[var(--color-text-muted)]">Showing the newest {LISTED} alerts.</p>}
-      <SectionTitle>ECG segments</SectionTitle>
+      <SectionTitle>ECG recordings</SectionTitle>
       <SegmentTable segments={segments} href={(s) => `/doctor/patients/${patient.patient_id}/segments/${s.segment_id}`} />
       {segments.length >= LISTED && <p className="text-xs text-[var(--color-text-muted)]">Showing the newest {LISTED} segments.</p>}
     </>

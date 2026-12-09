@@ -29,7 +29,7 @@ export function DoctorDashboard() {
 
   return (
     <section className="mx-auto max-w-7xl space-y-5">
-      <PageIntro title="Dashboard" description="What needs your attention: unacknowledged alerts of your patients, and whether their wearables are sending." />
+      <PageIntro title="Dashboard" description="Alerts to review and the state of your patients' wearables" />
       <Notice notice={notice} />
       <Loaded resource={context} label="Loading your patients">
         {({ patients, devices, people }) => (
@@ -64,7 +64,6 @@ function Body({ open, patients, devices, people, fetchedAt, onAcknowledge, isPen
       <SectionTitle actions={<Link className="text-sm text-[var(--color-info)] underline" href="/doctor/alerts">All alerts</Link>}>
         Unacknowledged alerts
       </SectionTitle>
-      <p className="text-xs text-[var(--color-text-muted)]">Updated {formatDateTime(new Date(fetchedAt).toISOString())}; checks again every {ALERT_POLL_MS / 1000} s.</p>
       <AlertTable
         alerts={open.slice(0, SHOWN)}
         patientName={names.patient}
@@ -72,7 +71,7 @@ function Body({ open, patients, devices, people, fetchedAt, onAcknowledge, isPen
         acknowledgedBy={names.person}
         onAcknowledge={onAcknowledge}
         isPending={isPending}
-        empty={{ title: "Nothing to acknowledge", description: "All alerts of your patients have been reviewed." }}
+        empty={{ title: "Nothing to acknowledge", description: "All your patients' alerts have been reviewed." }}
       />
       {open.length > SHOWN && (
         <p className="text-sm"><Link href="/doctor/alerts" className="text-[var(--color-info)] underline">{full ? "More" : `${open.length - SHOWN} more`} unacknowledged in the inbox</Link></p>

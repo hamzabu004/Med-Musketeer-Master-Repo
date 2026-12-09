@@ -47,7 +47,7 @@ export function GatewayDetail({ gatewayId }: { gatewayId: string }) {
 
   return (
     <Loaded resource={resource} label="Loading the gateway">
-      {({ gateway, events, alerts, patients }, { fetchedAt }) => {
+      {({ gateway, events, alerts, patients }) => {
         const pseudonym = new Map(patients.map((p) => [p.patient_id, p.pseudonym]));
         const patientLink = (patientId: string | null) =>
           patientId ? <Link href={`/org/patients/${patientId}`} className="text-[var(--color-info)]">{pseudonym.get(patientId) ?? <RecordId id={patientId} />}</Link> : <span className="text-[var(--color-text-muted)]">Not issued</span>;
@@ -64,7 +64,7 @@ export function GatewayDetail({ gatewayId }: { gatewayId: string }) {
         if (listState) {
           facts.push(["Revocation list", <>
             <Status label={listState.label} tone={listState.tone} />
-            {listState.stale && <span className="mt-1 block text-xs text-[var(--color-text-muted)]">This gateway may still let in a wearable revoked since. It catches up when it next reaches the cloud.</span>}
+            {listState.stale && <span className="mt-1 block text-xs text-[var(--color-text-muted)]">Out of date until the gateway reconnects</span>}
           </>]);
         }
         return (
@@ -81,7 +81,7 @@ export function GatewayDetail({ gatewayId }: { gatewayId: string }) {
               <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
                 {facts.map(([term, value]) => (
                   <div key={term}>
-                    <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">{term}</dt>
+                    <dt className="text-xs text-[var(--color-text-muted)]">{term}</dt>
                     <dd className="mt-0.5">{value}</dd>
                   </div>
                 ))}
@@ -106,7 +106,7 @@ export function GatewayDetail({ gatewayId }: { gatewayId: string }) {
             ) : (
               <EmptyState
                 title="No wearable connected"
-                description={gateway.connectivity.state === "offline" ? "The gateway is offline: which wearables are on it is unknown until it reconnects." : "None of your wearables is on this gateway's fixed path now."}
+                description={gateway.connectivity.state === "offline" ? "The gateway is offline." : "None of your wearables are connected to this gateway."}
               />
             )}
 
@@ -128,9 +128,8 @@ export function GatewayDetail({ gatewayId }: { gatewayId: string }) {
                 </tbody>
               </Table>
             ) : (
-              <EmptyState title="No alerts" description="No alert from your patients has come through this gateway." />
+              <EmptyState title="No alerts" description="No alerts have come through this gateway." />
             )}
-            <p className="text-xs text-[var(--color-text-muted)]">Times only: the classification and ECG of an alert are for the patient&apos;s doctor.</p>
 
             <SectionTitle
               actions={
@@ -163,11 +162,8 @@ export function GatewayDetail({ gatewayId }: { gatewayId: string }) {
                 </tbody>
               </Table>
             ) : (
-              <EmptyState title="Nothing logged" description={events.length ? "Change the filter." : "The gateway has not connected to the cloud since logging began."} />
+              <EmptyState title="Nothing logged" description={events.length ? "Change the filter." : "This gateway has not connected yet."} />
             )}
-            <p className="text-xs text-[var(--color-text-muted)]">
-              The newest {GATEWAY_LOG_LIMIT} entries. A row is written when the state changes, so the time of the newest gateway row is when its current connection began. Loaded {formatDateTime(new Date(fetchedAt).toISOString())}.
-            </p>
           </section>
         );
       }}

@@ -19,8 +19,8 @@ test("creates an organisation and its administrator, showing the invite code onc
   await page.getByRole("button", { name: "Create" }).click();
   const code = page.locator("code");
   await expect(code).toHaveText(/^[A-Z2-9]{6}$/);
-  await expect(page.getByText("shown only now", { exact: false })).toBeVisible();
-  await page.getByRole("button", { name: "I have passed it on" }).click();
+  await expect(page.getByText("shown only once", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Copied" }).click();
   await expect(code).toHaveCount(0); // gone for good: the API cannot return it again
   await expect(page.getByRole("table", { name: "Administrators created" }).getByRole("row")).toHaveCount(2);
 });
@@ -35,7 +35,7 @@ test("registers a device, adds its certificate, activates it and grants it", asy
 
   await expect(page.getByRole("button", { name: "Activate" })).toBeDisabled(); // no credential yet
   await page.getByLabel("SHA-256 fingerprint").fill("not a fingerprint");
-  await expect(page.getByText("A SHA-256 fingerprint has 64 hex digits.")).toBeVisible();
+  await expect(page.getByText("The fingerprint should be 64 characters.")).toBeVisible();
   await page.getByLabel("SHA-256 fingerprint").fill(Array.from({ length: 32 }, () => "ab").join(":"));
   await page.getByRole("button", { name: "Add" }).click();
   await expect(page.getByRole("cell", { name: "AB".repeat(32) })).toBeVisible();

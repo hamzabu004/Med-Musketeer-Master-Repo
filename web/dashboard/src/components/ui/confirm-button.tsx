@@ -33,7 +33,7 @@ export function ConfirmButton({
         className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-[var(--radius-md)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-5 text-[var(--color-text)] backdrop:bg-[var(--color-overlay)]"
         aria-labelledby={titleId}
       >
-        <h2 id={titleId} className="font-semibold">
+        <h2 id={titleId} className="font-medium">
           {title}
         </h2>
         <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-[var(--color-text-muted)]">

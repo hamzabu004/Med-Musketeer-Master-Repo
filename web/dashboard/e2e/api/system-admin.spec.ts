@@ -24,7 +24,7 @@ test("organisation, its administrator through the invite code, and a device from
   await page.getByRole("button", { name: "Create" }).click();
   const code = (await page.locator("code").textContent())!.trim();
   expect(code).toMatch(/^[A-Z0-9]{6,}$/);
-  await page.getByRole("button", { name: "I have passed it on" }).click();
+  await page.getByRole("button", { name: "Copied" }).click();
   await expect(page.getByRole("table", { name: "Administrators created" }).getByRole("row")).toHaveCount(2);
 
   await page.goto("/system/devices");

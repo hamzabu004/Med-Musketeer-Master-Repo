@@ -21,7 +21,7 @@ function targetHref(event: AuditEvent): string | null {
 export function AuditTable({ events, organisations }: { events: AuditEvent[]; organisations: Organisation[] }) {
   const { session } = useData();
   const orgName = new Map(organisations.map((o) => [o.org_id, o.name]));
-  if (!events.length) return <EmptyState title="No changes yet" description="Registry changes are logged here with who made them." />;
+  if (!events.length) return <EmptyState title="No changes yet" description="Changes will appear here." />;
   return (
     <Table label="Audit log" minWidth={900}>
       <THead columns={["Time", "Action", "Target", "Organisation", "By", "Details"]} />

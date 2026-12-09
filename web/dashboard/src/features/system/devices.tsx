@@ -37,9 +37,9 @@ function RegisterDevice({ onRegistered }: { onRegistered: (deviceId: string) => 
 
   return (
     <Card className="space-y-3 p-4">
-      <h3 className="font-semibold">Register a device</h3>
+      <h3 className="font-medium">Register a device</h3>
       <form onSubmit={submit} className="grid gap-3 md:grid-cols-[1.6fr_1fr_auto_auto] md:items-start">
-        <Field label="Device id" hint="The UUID the device's certificate was issued for (mmca issue … --device-id).">
+        <Field label="Device id" hint="The ID the device's certificate was issued for">
           <TextInput
             value={deviceId}
             onChange={(e) => setDeviceId(e.target.value)}
@@ -63,8 +63,8 @@ function RegisterDevice({ onRegistered }: { onRegistered: (deviceId: string) => 
           {busy ? "Registering…" : "Register"}
         </Button>
       </form>
-      {deviceId !== "" && !valid && <p className="text-xs text-[var(--color-critical)]">Enter a UUID such as 3f2b6c1e-8a4d-4f0e-9b7a-1c2d3e4f5a6b.</p>}
-      <p className="text-xs text-[var(--color-text-muted)]">Only testbed devices can be targets of attack tests. A new device starts as pending.</p>
+      {deviceId !== "" && !valid && <p className="text-xs text-[var(--color-critical)]">Enter a valid device ID.</p>}
+      <p className="text-xs text-[var(--color-text-muted)]">Only testbed devices can be used for attack tests.</p>
       <Notice notice={notice} />
     </Card>
   );
@@ -139,7 +139,7 @@ export function Devices() {
               </tbody>
             </Table>
           ) : (
-            <EmptyState title="No devices match" description="Change the filters, or register a device above." />
+            <EmptyState title="No devices match" description="Try different filters, or register a device above." />
           )
         }
       </Loaded>

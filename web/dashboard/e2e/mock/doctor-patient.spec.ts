@@ -60,7 +60,7 @@ test.describe("doctor", () => {
     await page.getByRole("link", { name: "P-1001" }).click();
     await expect(page.getByRole("heading", { name: "P-1001" })).toBeVisible();
     await expectFitsViewport(page);
-    await page.getByRole("table", { name: "ECG segments" }).getByRole("link").first().click();
+    await page.getByRole("table", { name: "ECG recordings" }).getByRole("link").first().click();
     await expect(page.getByRole("figure")).toBeVisible();
     await expectFitsViewport(page);
   });
@@ -82,7 +82,7 @@ test.describe("patient", () => {
     await expect(alerts.getByText(/Sarah Ahmed, /).first()).toBeVisible(); // acknowledged by their doctor
 
     await page.goto("/patient/ecg");
-    await expect(page.getByRole("table", { name: "ECG segments" }).getByRole("row")).toHaveCount(5); // 3 alert segments + 1 recording
+    await expect(page.getByRole("table", { name: "ECG recordings" }).getByRole("row")).toHaveCount(5); // 3 alert segments + 1 recording
     await page.getByRole("row", { name: /On-demand recording/ }).getByRole("link").click();
     await expect(page.getByRole("img", { name: /30\.0 s at 360 Hz/ })).toBeVisible();
 

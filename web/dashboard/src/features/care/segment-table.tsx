@@ -10,9 +10,9 @@ export function segmentSeconds(segment: Pick<Segment, "started_at" | "ended_at">
 }
 
 export function SegmentTable({ segments, href }: { segments: Segment[]; href: (segment: Segment) => string }) {
-  if (!segments.length) return <EmptyState title="No ECG yet" description="Segments appear when the wearable raises an alert or a recording is made." />;
+  if (!segments.length) return <EmptyState title="No ECG yet" description="Recordings will appear here." />;
   return (
-    <Table label="ECG segments" minWidth={560}>
+    <Table label="ECG recordings" minWidth={560}>
       <THead columns={["Started", "Kind", "Length", ""]} />
       <tbody>
         {segments.map((s) => {

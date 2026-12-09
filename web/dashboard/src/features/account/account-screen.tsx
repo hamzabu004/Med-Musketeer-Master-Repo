@@ -24,8 +24,7 @@ export function AccountScreen() {
   const rows: [string, React.ReactNode][] = [
     ["Name", person ? `${person.given_name ?? ""} ${person.family_name ?? ""}`.trim() || "—" : "—"],
     ["Role", roleLabels[session.role]],
-    ["Organisation", organisation?.name ?? (session.role === "system_admin" ? "All (registry)" : "—")],
-    ["Account id", <span key="id" className="font-mono text-xs">{session.userId}</span>],
+    ["Organisation", organisation?.name ?? (session.role === "system_admin" ? "All organisations" : "—")],
   ];
 
   return (
@@ -35,7 +34,7 @@ export function AccountScreen() {
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
           {rows.map(([term, value]) => (
             <div key={term}>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">{term}</dt>
+              <dt className="text-xs text-[var(--color-text-muted)]">{term}</dt>
               <dd className="mt-0.5 break-all">{value}</dd>
             </div>
           ))}

@@ -16,7 +16,7 @@ export function ErrorState({
       <div className="flex items-start gap-3">
         <AlertTriangle className="mt-0.5 shrink-0 text-[var(--color-critical)]" size={18} aria-hidden />
         <div>
-          <h2 className="font-semibold">{title}</h2>
+          <h2 className="font-medium">{title}</h2>
           <p className="mt-1 text-sm text-[var(--color-text-muted)]">{description}</p>
           {onRetry && (
             <Button type="button" variant="secondary" className="mt-4" onClick={onRetry}>

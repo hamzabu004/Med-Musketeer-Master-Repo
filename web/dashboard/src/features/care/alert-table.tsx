@@ -12,7 +12,7 @@ import { useRenderMarks } from "./render-mark";
 
 /** Where the alert was classified: on the fixed path by the gateway, on the mobile path by the cloud. */
 export function originLabel(origin: string): string {
-  return origin === "gateway" ? "Gateway (fixed path)" : origin === "cloud" ? "Cloud (mobile path)" : labelize(origin);
+  return origin === "gateway" ? "Gateway" : origin === "cloud" ? "Cloud" : labelize(origin);
 }
 
 export function AlertTable({

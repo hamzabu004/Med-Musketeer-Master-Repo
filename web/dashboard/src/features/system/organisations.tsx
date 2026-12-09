@@ -34,7 +34,7 @@ function CreateOrganisation({ onCreated }: { onCreated: () => void }) {
 
   return (
     <Card className="space-y-3 p-4">
-      <h3 className="font-semibold">New organisation</h3>
+      <h3 className="font-medium">New organisation</h3>
       <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
         <Field label="Name">
           <TextInput value={name} onChange={(e) => setName(e.target.value)} required maxLength={200} placeholder="e.g. City Hospital" />
@@ -61,7 +61,7 @@ export function Organisations() {
 
   return (
     <section className="mx-auto max-w-6xl space-y-5">
-      <PageIntro title="Organisations" description="Hospitals and clinics using MedMusketeer. Each has its own administrators, doctors, patients and granted devices." />
+      <PageIntro title="Organisations" description="Hospitals and clinics using MedMusketeer" />
       <CreateOrganisation onCreated={() => resource.reload()} />
       <Loaded resource={resource} label="Loading organisations">
         {(organisations) =>

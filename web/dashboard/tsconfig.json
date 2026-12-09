@@ -38,7 +38,9 @@
     ".next-e2e-mock/types/**/*.ts",
     ".next-e2e-mock/dev/types/**/*.ts",
     ".next-e2e-api/types/**/*.ts",
-    ".next-e2e-api/dev/types/**/*.ts"
+    ".next-e2e-api/dev/types/**/*.ts",
+    ".next-shot/types/**/*.ts",
+    ".next-shot/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

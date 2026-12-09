@@ -70,7 +70,7 @@ function AttackTestsScreen() {
         return (
           <>
             <Card className="space-y-3 p-4">
-              <h3 className="font-semibold">Start an attack test</h3>
+              <h3 className="font-medium">Start an attack test</h3>
               <form
                 className="grid gap-3 md:grid-cols-[1.4fr_1fr_10rem_auto] md:items-start"
                 onSubmit={async (event) => {
@@ -152,7 +152,7 @@ function AttackTestsScreen() {
                 </tbody>
               </Table>
             ) : (
-              <EmptyState title="No attack tests yet" description="Results compare each test's window with what the gateway's IDS/IPS reported." />
+              <EmptyState title="No attack tests yet" description="Results will appear here." />
             )}
           </>
         );
@@ -164,7 +164,7 @@ function AttackTestsScreen() {
 export function AttackTests() {
   return (
     <section className="mx-auto max-w-7xl space-y-5">
-      <PageIntro title="Attack Tests" description="Controlled attacks against testbed devices. Each test's window is the ground truth for the IDS/IPS detection metrics." />
+      <PageIntro title="Attack tests" description="Controlled attacks on testbed devices, to check intrusion detection" />
       {isAvailable("attackTests") ? (
         <AttackTestsScreen />
       ) : (

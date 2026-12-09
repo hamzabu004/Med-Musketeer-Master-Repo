@@ -33,9 +33,9 @@ export function Tr({ className, ...props }: HTMLAttributes<HTMLTableRowElement>)
 }
 
 export function Td({ className, ...props }: TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn("px-3 py-2.5", className)} {...props} />;
+  return <td className={cn("px-3 py-3", className)} {...props} />;
 }
 
 export function Th({ className, ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
-  return <th className={cn("px-3 py-2.5 text-left font-medium", className)} {...props} />;
+  return <th className={cn("px-3 py-3 text-left font-medium", className)} {...props} />;
 }

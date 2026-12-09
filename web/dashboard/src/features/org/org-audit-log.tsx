@@ -34,8 +34,8 @@ export function OrgAuditLog() {
   return (
     <section className="mx-auto max-w-7xl space-y-5">
       <PageIntro
-        title="Audit Log"
-        description="Every change in your organisation and who made it, including the system administrator's grants and status changes."
+        title="Audit log"
+        description="Changes in your organisation and who made them"
       />
       <div className="max-w-xs">
         <Field label="Show">

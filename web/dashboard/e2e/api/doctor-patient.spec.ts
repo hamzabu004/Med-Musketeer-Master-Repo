@@ -21,9 +21,9 @@ test("the doctor reads an alert's real ECG and acknowledges it; the patient then
   await expect(page.getByText("Acknowledged by You")).toBeVisible(); // stored by the API, not the page
 
   await page.getByRole("link", { name: /P-1001's page/ }).click();
-  await expect(page.getByText("Fixed path, through a gateway")).toBeVisible();
+  await expect(page.getByText("Connected through")).toBeVisible();
   await expect(page.getByText("On-demand recording is not available yet")).toBeVisible();
-  await expect(page.getByRole("table", { name: "ECG segments" }).getByRole("row")).toHaveCount(4);
+  await expect(page.getByRole("table", { name: "ECG recordings" }).getByRole("row")).toHaveCount(4);
 
   await signOut(page);
   await signIn(page, "patient1@medmusketeer.example");
@@ -35,6 +35,6 @@ test("the doctor reads an alert's real ECG and acknowledges it; the patient then
   await expect(alerts.getByText(/^Sarah Ahmed, /)).toHaveCount(3); // all three: two seeded acknowledgements and the one above
   await expect(page.getByRole("button", { name: "Acknowledge" })).toHaveCount(0);
   await page.goto("/patient/ecg");
-  await page.getByRole("table", { name: "ECG segments" }).getByRole("link").first().click();
+  await page.getByRole("table", { name: "ECG recordings" }).getByRole("link").first().click();
   await expect(page.getByRole("img", { name: /10\.0 s at 360 Hz/ })).toBeVisible();
 });

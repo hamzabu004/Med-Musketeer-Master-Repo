@@ -16,12 +16,12 @@ test("creates a patient with a one-time invite code, then assigns a doctor, issu
   await page.getByRole("button", { name: "Create" }).click();
   const code = page.locator("code");
   await expect(code).toHaveText(/^[A-Z2-9]{6}$/);
-  await page.getByRole("button", { name: "I have passed it on" }).click();
+  await page.getByRole("button", { name: "Copied" }).click();
   await expect(code).toHaveCount(0); // gone for good: the API cannot return it again
 
   await page.getByRole("link", { name: "P-1004" }).click();
   await expect(page.getByRole("heading", { name: "P-1004" })).toBeVisible();
-  await expect(page.getByText("No doctor: no one sees")).toBeVisible();
+  await expect(page.getByText("No doctor assigned")).toBeVisible();
 
   await page.getByLabel("Assign a doctor").selectOption({ label: "Bilal Raza" });
   await page.getByRole("button", { name: "Assign" }).click();
@@ -136,6 +136,6 @@ test("each gateway shows whether it enforces the published wearable revocation l
   const theirs = northside.getByRole("table", { name: "Gateways" });
   await expect(theirs.getByText("Behind: v1 of v2")).toHaveCount(1);
   await theirs.getByRole("row").nth(1).getByRole("link").click();
-  await expect(northside.getByText("may still let in a wearable revoked since", { exact: false })).toBeVisible();
+  await expect(northside.getByText("Out of date until the gateway reconnects")).toBeVisible();
   await northside.close();
 });

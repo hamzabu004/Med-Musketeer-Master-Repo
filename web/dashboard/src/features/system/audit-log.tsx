@@ -27,7 +27,7 @@ export function AuditLog() {
 
   return (
     <section className="mx-auto max-w-7xl space-y-5">
-      <PageIntro title="Audit Log" description="Registry changes with who made them. Changes inside an organisation (patients, doctors) are in that organisation's own log." />
+      <PageIntro title="Audit log" description="Device and organisation changes, and who made them" />
       <div className="max-w-xs">
         <Field label="Show">
           <Select value={kind} onChange={(e) => setKind(e.target.value)}>

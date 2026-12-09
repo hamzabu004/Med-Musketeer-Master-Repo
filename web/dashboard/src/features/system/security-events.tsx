@@ -24,18 +24,18 @@ function EventDetail({ event, onClose }: { event: SecurityEvent; onClose: () => 
     ["Action result", event.action_result ? labelize(event.action_result) : "—"],
     ["Gateway", <Link key="g" href={`/system/devices/${event.gateway_id}`} className="font-mono text-xs text-[var(--color-info)]">{event.gateway_id}</Link>],
     ["Device", event.device_id ? <Link key="d" href={`/system/devices/${event.device_id}`} className="font-mono text-xs text-[var(--color-info)]">{event.device_id}</Link> : "Not attributed to a device"],
-    ["Event id", <span key="e" className="font-mono text-xs">{event.event_id}</span>],
+    ["Event ID", <span key="e" className="font-mono text-xs">{event.event_id}</span>],
   ];
   return (
     <Card className="space-y-3 p-4" role="region" aria-label="Security event detail">
       <div className="flex items-center justify-between">
-        <h3 className="font-semibold">Event detail</h3>
+        <h3 className="font-medium">Event detail</h3>
         <Button type="button" variant="secondary" onClick={onClose}>Close</Button>
       </div>
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
         {rows.map(([term, value]) => (
           <div key={term}>
-            <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">{term}</dt>
+            <dt className="text-xs text-[var(--color-text-muted)]">{term}</dt>
             <dd className="mt-0.5 break-all">{value}</dd>
           </div>
         ))}
@@ -60,7 +60,7 @@ export function SecurityEvents() {
 
   return (
     <section className="mx-auto max-w-7xl space-y-5">
-      <PageIntro title="Security Events" description="What the gateways' IDS/IPS reported, newest first. Read-only: the gateway decides and acts; the cloud records." />
+      <PageIntro title="Security Events" description="Threats reported by gateways, newest first" />
       <div className="grid gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 sm:grid-cols-3">
         <Field label="Mode">
           <Select value={filter.mode} onChange={(e) => setFilter({ ...filter, mode: e.target.value })}>

@@ -67,7 +67,7 @@ export function ECGWaveform({
       <figcaption className="flex flex-wrap items-baseline justify-between gap-2 text-xs text-[var(--color-text-muted)]">
         <span className="font-medium text-[var(--color-text)]">{label}</span>
         <span>
-          {MM_PER_S} mm/s · {MM_PER_MV} mm/mV · {fsHz} Hz · gain {countsPerMv} counts/mV (assumed)
+          {MM_PER_S} mm/s · {MM_PER_MV} mm/mV
         </span>
       </figcaption>
       <div className="relative overflow-x-auto rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)]">
@@ -112,7 +112,7 @@ export function ECGWaveform({
         </svg>
       </div>
       <p className="metric-number h-4 text-xs text-[var(--color-text-muted)]">
-        {index !== null ? `${(index / fsHz).toFixed(3)} s · ${(samples[index] / countsPerMv).toFixed(2)} mV` : "Point at the strip to read time and voltage."}
+        {index !== null ? `${(index / fsHz).toFixed(3)} s · ${(samples[index] / countsPerMv).toFixed(2)} mV` : "Hover over the strip to read values"}
       </p>
     </figure>
   );

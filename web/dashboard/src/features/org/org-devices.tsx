@@ -11,7 +11,7 @@ import { RecordId } from "@/components/ui/record-id";
 import { Status, statusTone } from "@/components/ui/status";
 import { Table, Td, THead, Tr } from "@/components/ui/table";
 import { formatAgo, formatDateTime } from "@/lib/date-time";
-import { deviceType, labelize } from "@/lib/labels";
+import { connectionLabel, deviceType, labelize } from "@/lib/labels";
 import { useResource } from "@/lib/use-resource";
 
 export function OrgDevices() {
@@ -32,7 +32,7 @@ export function OrgDevices() {
     <section className="mx-auto max-w-7xl space-y-5">
       <PageIntro
         title="Devices"
-        description="Wearables and fixed gateways the system administrator has granted to your organisation. Issue a wearable from the patient's page; registering and suspending devices is the system administrator's job."
+        description="Wearables and gateways granted to your organisation. Issue a wearable from the patient's page."
       />
       <div className="grid gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 sm:grid-cols-2 lg:max-w-xl">
         <Field label="Type">
@@ -58,7 +58,7 @@ export function OrgDevices() {
           return shown.length ? (
             <>
               <Table label="Devices" minWidth={800}>
-                <THead columns={["Device", "Type", "Status", "Path", "Last heard from", "Issued to"]} />
+                <THead columns={["Device", "Type", "Status", "Connected through", "Last heard from", "Issued to"]} />
                 <tbody>
                   {shown.map((d) => (
                     <Tr key={d.device_id}>
@@ -72,7 +72,7 @@ export function OrgDevices() {
                       <Td>{deviceType(d.type)}</Td>
                       <Td><Status label={labelize(d.status)} tone={statusTone(d.status)} /></Td>
                       <Td>
-                        {labelize(d.current_mode)}
+                        {d.type === "wearable" ? connectionLabel(d.current_mode) : "—"}
                         {d.current_gateway_id && (
                           <span className="block text-xs text-[var(--color-text-muted)]">
                             via {ownGateways.has(d.current_gateway_id) ? <Link href={`/org/gateways/${d.current_gateway_id}`} className="text-[var(--color-info)]"><RecordId id={d.current_gateway_id} /></Link> : <RecordId id={d.current_gateway_id} />}
@@ -93,9 +93,6 @@ export function OrgDevices() {
                   ))}
                 </tbody>
               </Table>
-              <p className="text-xs text-[var(--color-text-muted)]">
-                &quot;Last heard from&quot; is when the cloud last received anything from the device. A quiet wearable may have moved to the other path, or its gateway may be unreachable: it is not shown as offline.
-              </p>
             </>
           ) : (
             <EmptyState title="No devices" description={loaded?.devices.length ? "Change the filters." : "The system administrator has not granted any device to your organisation yet."} />

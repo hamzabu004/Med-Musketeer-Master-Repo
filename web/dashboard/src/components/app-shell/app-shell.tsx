@@ -44,7 +44,7 @@ export function AppShell({
       {toast && (
         <div
           role="status"
-          className="fixed bottom-4 right-4 z-50 max-w-sm rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-4 py-3 text-sm [box-shadow:var(--shadow-hard)]"
+          className="fixed bottom-4 right-4 z-50 max-w-sm rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-4 py-3 text-sm [box-shadow:var(--shadow-raised)]"
         >
           {toast}
           <button

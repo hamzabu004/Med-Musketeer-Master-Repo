@@ -19,7 +19,7 @@ import { SegmentTable } from "../care/segment-table";
 function MedicalNotice() {
   return (
     <p className="border-l-2 border-[var(--color-warning)] px-3 py-2 text-sm">
-      MedMusketeer is a research prototype, not a medical device, and its classifications are not medical advice. If you feel unwell, contact your doctor or emergency services; do not wait for an alert.
+      MedMusketeer is a research prototype, not a medical device. If you feel unwell, contact your doctor or emergency services.
     </p>
   );
 }
@@ -43,7 +43,7 @@ export function PatientDashboard() {
 
   return (
     <section className="mx-auto max-w-6xl space-y-5">
-      <PageIntro title="Dashboard" description="Your monitoring at a glance. Your doctor reviews every alert; this page is for your information." />
+      <PageIntro title="Dashboard" description="Your monitoring at a glance" />
       <MedicalNotice />
       <Loaded resource={resource} label="Loading your monitoring">
         {({ organisation, people }) => {
@@ -52,13 +52,13 @@ export function PatientDashboard() {
             <>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Card className="p-4">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Your organisation</p>
-                  <p className="mt-1 font-semibold">{organisation.name}</p>
+                  <p className="text-xs text-[var(--color-text-muted)]">Your organisation</p>
+                  <p className="mt-1 font-medium">{organisation.name}</p>
                   <p className="text-sm text-[var(--color-text-muted)]">{labelize(organisation.kind)} organisation</p>
                 </Card>
                 <Card className="p-4">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Your doctor</p>
-                  <p className="mt-1 font-semibold">{doctor ? (personName(doctor) ?? "Assigned") : "Not assigned yet"}</p>
+                  <p className="text-xs text-[var(--color-text-muted)]">Your doctor</p>
+                  <p className="mt-1 font-medium">{doctor ? (personName(doctor) ?? "Assigned") : "Not assigned yet"}</p>
                   <p className="text-sm text-[var(--color-text-muted)]">{doctor ? "Reviews your alerts and ECG." : "Your organisation will assign one."}</p>
                 </Card>
               </div>
@@ -89,7 +89,7 @@ export function PatientAlerts() {
   const people = names.status === "ready" ? names.data.people : [];
   return (
     <section className="mx-auto max-w-6xl space-y-5">
-      <PageIntro title="Alerts" description="Every alert your wearable raised, and whether your doctor has reviewed it. Open one to see its ECG." />
+      <PageIntro title="Alerts" description="Alerts from your wearable and whether your doctor has reviewed them" />
       <MedicalNotice />
       <Loaded resource={resource} label="Loading your alerts">
         {(alerts) => (
@@ -112,7 +112,7 @@ export function PatientRecordings() {
   const resource = useResource(() => (patientId ? data.care.segments(patientId) : Promise.reject(new ApiError(404, "no patient record"))), [patientId]);
   return (
     <section className="mx-auto max-w-6xl space-y-5">
-      <PageIntro title="ECG Recordings" description="Your ECG: the segments behind alerts, and recordings your doctor requested." />
+      <PageIntro title="ECG Recordings" description="Your ECG recordings" />
       <Loaded resource={resource} label="Loading your ECG">
         {(segments) => <SegmentTable segments={segments} href={(s) => `/patient/ecg/${s.segment_id}`} />}
       </Loaded>

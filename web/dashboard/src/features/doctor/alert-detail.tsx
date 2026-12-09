@@ -90,7 +90,7 @@ function AlertBody({ alert, segment, patients, people, pending, onAcknowledge, n
             ["Acknowledged", alert.acknowledged_at ? formatDateTime(alert.acknowledged_at) : "Not yet"],
           ] as const).map(([term, value]) => (
             <div key={term}>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">{term}</dt>
+              <dt className="text-xs text-[var(--color-text-muted)]">{term}</dt>
               <dd className="mt-0.5">{value}</dd>
             </div>
           ))}

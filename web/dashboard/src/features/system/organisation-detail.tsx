@@ -45,7 +45,7 @@ function CreateAdmin({ orgId, disabled, onCreated }: { orgId: string; disabled: 
 
   return (
     <Card className="space-y-3 p-4">
-      <h3 className="font-semibold">New organisation administrator</h3>
+      <h3 className="font-medium">New organisation administrator</h3>
       {disabled ? (
         <p className="text-sm text-[var(--color-text-muted)]">The organisation is suspended: reactivate it to add administrators.</p>
       ) : (
@@ -104,7 +104,7 @@ export function OrganisationDetail({ orgId }: { orgId: string }) {
         <section className="space-y-5">
           <PageIntro
             title={org.name}
-            description={`${labelize(org.kind)} organisation, created ${formatDateTime(org.created_at)}.`}
+            description={`${labelize(org.kind)} organisation, created ${formatDateTime(org.created_at)}`}
             actions={
               <>
                 <Status label={labelize(org.status)} tone={statusTone(org.status)} />
@@ -162,7 +162,7 @@ export function OrganisationDetail({ orgId }: { orgId: string }) {
               </tbody>
             </Table>
           ) : (
-            <EmptyState title="No administrator recorded" description="Administrators created from this dashboard appear here, from the registry audit log. Names stay with the organisation." />
+            <EmptyState title="No administrator recorded" description="Administrators you add will appear here." />
           )}
 
           <SectionTitle>Devices granted</SectionTitle>

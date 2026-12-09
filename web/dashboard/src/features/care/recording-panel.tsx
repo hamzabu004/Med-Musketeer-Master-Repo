@@ -43,9 +43,9 @@ function Requests({ patientId, hasWearable, segmentHref }: { patientId: string; 
 
   return (
     <Card className="space-y-3 p-4">
-      <h3 className="font-semibold">On-demand recording</h3>
+      <h3 className="font-medium">On-demand recording</h3>
       <p className="text-sm text-[var(--color-text-muted)]">
-        Asks the patient&apos;s wearable to stream ECG for a set time. The wearable acknowledges the command; the recording then appears as a segment.
+        Record the patient&apos;s ECG for a set time.
       </p>
       {hasWearable ? (
         <div className="flex flex-wrap items-end gap-3">
@@ -61,12 +61,12 @@ function Requests({ patientId, hasWearable, segmentHref }: { patientId: string; 
           </Button>
         </div>
       ) : (
-        <p className="text-sm text-[var(--color-warning)]">The patient has no wearable issued, so no recording can be requested.</p>
+        <p className="text-sm text-[var(--color-warning)]">Issue a wearable to this patient to record ECG.</p>
       )}
       <Notice notice={notice} />
       {resource.status === "error" && (
         <p role="alert" className="text-sm text-[var(--color-critical)]">
-          Could not read the recording requests: {userMessage(resource.error)}{" "}
+          Could not load recordings. {userMessage(resource.error)}{" "}
           <button type="button" className="underline" onClick={resource.reload}>Try again</button>
         </p>
       )}
@@ -77,7 +77,7 @@ function Requests({ patientId, hasWearable, segmentHref }: { patientId: string; 
             return (
               <li key={r.command_id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span>
-                  {r.duration_s} s, {formatAgo(r.created_at)} <span className="text-xs text-[var(--color-text-muted)]">({r.path} path)</span>
+                  {r.duration_s} s, {formatAgo(r.created_at)}
                 </span>
                 <span className="flex items-center gap-3">
                   <Status label={state.label} tone={state.tone} />
