@@ -108,6 +108,12 @@ static void draw_ecg(bool online)
         bottom[x] = (uint8_t)((lo + span - col_min[x]) * (DISPLAY_TRACE_ROWS - 1) / span);
     }
 
+    /* The newest sample and the trace's full height, in mV at the electrodes. */
+    const float per_mv = (float)ecg_sampler_frontend()->counts_per_mv;
+    char now_mv[12], span_mv[12];
+    snprintf(now_mv, sizeof(now_mv), "%+.2f MV", samples[want - 1] / per_mv);
+    snprintf(span_mv, sizeof(span_mv), "%.1f MV", span / per_mv);
+
     char extra[16] = "";
     edge_status_t st;
     if (state == ECG_STATE_LEADS_OFF) {
@@ -117,7 +123,8 @@ static void draw_ecg(bool online)
     }
     char title[24];
     header(title, sizeof(title), extra[0] ? extra : NULL);
-    display_show_trace_page(title, online, top, bottom);
+    display_show_trace_page(title, online, top, bottom, state == ECG_STATE_LEADS_OFF ? "-- MV" : now_mv,
+                            span_mv);
 }
 
 static void draw_gateway(const ui_link_t *l)

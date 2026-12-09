@@ -21,10 +21,13 @@ void display_show_qr(esp_qrcode_handle_t qr);
 void display_show_page(const char *title, bool online, const char *const lines[DISPLAY_PAGE_LINES]);
 
 /* The same header over a trace: column x is drawn as a vertical line from row top[x] to
- * bottom[x], each 0 .. DISPLAY_TRACE_ROWS - 1 from the top of the trace area. */
+ * bottom[x], each 0 .. DISPLAY_TRACE_ROWS - 1 from the top of the trace area. Under the trace,
+ * one text line: note_left at the left edge, note_right at the right edge (either may be NULL). */
 #define DISPLAY_TRACE_COLUMNS 128
 #define DISPLAY_TRACE_TOP 12
-#define DISPLAY_TRACE_ROWS 52
+#define DISPLAY_TRACE_ROWS 44
+#define DISPLAY_TRACE_NOTE_Y 57
 void display_show_trace_page(const char *title, bool online,
                              const uint8_t top[DISPLAY_TRACE_COLUMNS],
-                             const uint8_t bottom[DISPLAY_TRACE_COLUMNS]);
+                             const uint8_t bottom[DISPLAY_TRACE_COLUMNS],
+                             const char *note_left, const char *note_right);

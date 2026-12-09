@@ -197,7 +197,8 @@ void display_show_page(const char *title, bool online, const char *const lines[D
 
 void display_show_trace_page(const char *title, bool online,
                              const uint8_t top[DISPLAY_TRACE_COLUMNS],
-                             const uint8_t bottom[DISPLAY_TRACE_COLUMNS])
+                             const uint8_t bottom[DISPLAY_TRACE_COLUMNS],
+                             const char *note_left, const char *note_right)
 {
     if (!display_mutex || xSemaphoreTake(display_mutex, portMAX_DELAY) != pdTRUE) return;
     draw_header(title, online);
@@ -206,6 +207,8 @@ void display_show_trace_page(const char *title, bool online,
             pixel_set(x, DISPLAY_TRACE_TOP + y, true);
         }
     }
+    draw_text(2, DISPLAY_TRACE_NOTE_Y, note_left);
+    if (note_right) draw_text(OLED_WIDTH - 1 - 6 * (int)strlen(note_right), DISPLAY_TRACE_NOTE_Y, note_right);
     flush();
     xSemaphoreGive(display_mutex);
 }
