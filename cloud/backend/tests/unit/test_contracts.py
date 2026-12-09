@@ -7,8 +7,10 @@ import pytest
 from pydantic import ValidationError
 
 from app import contracts
-from app.contracts import AlertPayload, IdsEventPayload, Ingest, StatusPayload
-from tests.messages import alert_payload, encode, ids_payload, ingest, status_payload
+from app.contracts import (AlertPayload, Command, CommandAck, EcgStart, EcgStop, IdsEventPayload, Ingest, StatusPayload,
+                           Telemetry)
+from tests.messages import (alert_payload, command_ack_payload, ecg_start, ecg_stop, encode, ids_payload, ingest,
+                            status_payload, telemetry_payload)
 
 
 def test_the_shared_schema_files_match_the_models():
@@ -108,3 +110,70 @@ def test_a_gateway_status_may_carry_its_revocation_version():
     assert StatusPayload.model_validate(status_payload("online", revocation_version=7)).revocation_version == 7
     with pytest.raises(ValidationError):
         StatusPayload.model_validate(status_payload("online", revocation_version=-1))
+
+
+# --- TC-C36: the on-demand ECG contracts (Iteration 5) -----------------------------------------
+
+def test_tc_c36_the_three_on_demand_schemas_are_generated():
+    for name in ("command-v1", "command-ack-v1", "telemetry-v1"):
+        assert contracts.schemas()[name]["title"] == name
+
+
+def test_tc_c36_a_command_is_a_start_or_a_stop():
+    start = Command.model_validate(ecg_start(30)).root
+    assert isinstance(start, EcgStart) and start.duration_s == 30
+    stop = Command.model_validate(ecg_stop(start.command_id)).root
+    assert isinstance(stop, EcgStop) and stop.recording_id == start.command_id
+
+
+COMMAND_FAULTS = {
+    "too short": ecg_start(9),
+    "too long": ecg_start(301),
+    "an unknown type": {**ecg_start(), "type": "ecg_pause"},
+    "a stop without recording_id": {k: v for k, v in ecg_stop(uuid.uuid4()).items() if k != "recording_id"},
+    "a start with recording_id": {**ecg_start(), "recording_id": str(uuid.uuid4())},
+    "no expiry": {k: v for k, v in ecg_start().items() if k != "expires_at"},
+    "another version": {**ecg_start(), "v": 2},
+}
+
+
+@pytest.mark.parametrize("fault", COMMAND_FAULTS, ids=list(COMMAND_FAULTS))
+def test_tc_c36_malformed_commands_are_refused(fault):
+    with pytest.raises(ValidationError):
+        Command.model_validate(COMMAND_FAULTS[fault])
+
+
+def test_tc_c36_an_ack_has_a_reason_exactly_when_rejected():
+    command = uuid.uuid4()
+    assert CommandAck.model_validate(command_ack_payload(command)).reason is None
+    assert CommandAck.model_validate(command_ack_payload(command, "rejected", reason="busy")).reason == "busy"
+    for bad in (command_ack_payload(command, "rejected"), command_ack_payload(command, reason="busy"),
+                command_ack_payload(command, "rejected", reason="tired")):
+        with pytest.raises(ValidationError):
+            CommandAck.model_validate(bad)
+
+
+def test_tc_c36_valid_telemetry_parses():
+    recording = uuid.uuid4()
+    chunk = Telemetry.model_validate(telemetry_payload(recording, seq=3))
+    assert chunk.first_sample == 1500 and len(chunk.decoded()) == 1000
+    last = Telemetry.model_validate(telemetry_payload(recording, seq=4, final=True, end_reason="duration"))
+    assert last.end_reason == "duration"
+
+
+TELEMETRY_FAULTS = {
+    "a wrong sample count": {"n_samples": 499},
+    "end_reason without final": {"end_reason": "duration"},
+    "final without end_reason": {"final": True},
+    "more leads off than samples": {"leads_off": 501},
+    "an unknown field": {"patient": "P-1001"},
+    "an unknown end_reason": {"final": True, "end_reason": "bored"},
+    "a chunk over 2000 samples": {"n_samples": 2001, "samples": encode([0] * 2001)},
+    "zero counts per mV": {"counts_per_mv": 0},
+}
+
+
+@pytest.mark.parametrize("fault", TELEMETRY_FAULTS, ids=list(TELEMETRY_FAULTS))
+def test_tc_c36_malformed_telemetry_is_refused(fault):
+    with pytest.raises(ValidationError):
+        Telemetry.model_validate({**telemetry_payload(uuid.uuid4()), **TELEMETRY_FAULTS[fault]})

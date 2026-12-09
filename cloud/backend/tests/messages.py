@@ -48,3 +48,32 @@ def ingest(device_id, gateway_id, msg_type: str, payload: dict, *, device_type: 
                  "adapter_at": (received_at + timedelta(milliseconds=3)).isoformat()},
         "payload": payload, **overrides,
     }
+
+
+# --- on-demand ECG (Iteration 5): command-v1, command-ack-v1, telemetry-v1 ---------------------
+
+def ecg_start(duration_s: int = 60, **overrides) -> dict:
+    now = datetime.now(UTC)
+    return {"v": 1, "command_id": str(uuid.uuid4()), "type": "ecg_start", "duration_s": duration_s,
+            "issued_at": now.isoformat(), "expires_at": (now + timedelta(seconds=15)).isoformat(), **overrides}
+
+
+def ecg_stop(recording_id, **overrides) -> dict:
+    now = datetime.now(UTC)
+    return {"v": 1, "command_id": str(uuid.uuid4()), "type": "ecg_stop", "recording_id": str(recording_id),
+            "issued_at": now.isoformat(), "expires_at": (now + timedelta(seconds=15)).isoformat(), **overrides}
+
+
+def command_ack_payload(command_id, status: str = "accepted", **overrides) -> dict:
+    return {"v": 1, "command_id": str(command_id), "status": status, **overrides}
+
+
+def telemetry_payload(recording_id, seq: int = 0, *, fs_hz: int = 500, n_samples: int = 500,
+                      recording_start: datetime | None = None, **overrides) -> dict:
+    start = recording_start or datetime.now(UTC) - timedelta(seconds=seq + 1)
+    return {
+        "v": 1, "recording_id": str(recording_id), "seq": seq, "recording_start": start.isoformat(),
+        "first_sample": seq * n_samples, "fs_hz": fs_hz, "lead": "II", "sensor": "ADS1292", "counts_per_mv": 200,
+        "n_samples": n_samples, "encoding": "int16le-base64", "samples": encode(ecg_samples(n_samples)),
+        "leads_off": 0, "final": False, **overrides,
+    }

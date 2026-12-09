@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "command-ack-v1.schema.json",
+  "additionalProperties": false,
+  "description": "command-ack-v1, published by a wearable on mm/fixed/{device_id}/command_ack, QoS 1.",
+  "properties": {
+    "v": {
+      "const": 1,
+      "title": "V",
+      "type": "integer"
+    },
+    "command_id": {
+      "format": "uuid",
+      "title": "Command Id",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "accepted",
+        "rejected"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "enum": [
+            "busy",
+            "expired",
+            "invalid",
+            "unsupported",
+            "not_ready",
+            "unknown_recording"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Rejected only: busy (a recording is running), expired, invalid, unsupported (unknown type), not_ready (no clock or no ECG), unknown_recording (a stop for another recording)",
+      "title": "Reason"
+    },
+    "sent_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Benchmark only",
+      "title": "Sent At"
+    }
+  },
+  "required": [
+    "v",
+    "command_id",
+    "status"
+  ],
+  "title": "command-ack-v1",
+  "type": "object"
+}

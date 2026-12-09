@@ -9,18 +9,34 @@ Unknown fields are refused: a change to a payload is a new version (`v`).
 - ids-event-v1: one detection of the gateway's IDS/IPS.
 - ingest-v1: the normalised message the adapter builds around one of them (D7).
 - revocation-list-v1: the other direction, what the cloud publishes to every gateway (D16).
+- command-v1, command-ack-v1, telemetry-v1: on-demand ECG (Iteration 5). The cloud sends a
+  command to one wearable through its gateway, the wearable acknowledges it and streams 1 s chunks.
 """
 import base64
 import binascii
 import json
 import sys
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal, Union
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, PrivateAttr, ValidationError, model_validator
+from pydantic import (AwareDatetime, BaseModel, ConfigDict, Field, PrivateAttr, RootModel, ValidationError,
+                      model_validator)
 
 MAX_SAMPLES = 65536  # about 3 minutes at 360 Hz; one alert is a few seconds
+MAX_CHUNK_SAMPLES = 2000  # one telemetry chunk: 1 s at up to 2000 SPS
+RECORDING_MIN_S, RECORDING_MAX_S = 10, 300  # Iteration 5, D-5
+
+
+def decode_samples(samples: str, n_samples: int) -> bytes:
+    """n_samples little-endian int16 values, Base64 with padding: the bytes, or ValueError."""
+    try:
+        raw = base64.b64decode(samples, validate=True)
+    except binascii.Error as error:
+        raise ValueError(f"samples are not Base64: {error}") from error
+    if len(raw) != 2 * n_samples:
+        raise ValueError(f"samples decode to {len(raw)} bytes, n_samples needs {2 * n_samples}")
+    return raw
 
 
 class Contract(BaseModel):
@@ -53,16 +69,11 @@ class AlertPayload(Contract):
 
     @model_validator(mode="after")
     def samples_match_count(self):
-        size = len(self.decoded())
-        if size != 2 * self.n_samples:
-            raise ValueError(f"samples decode to {size} bytes, n_samples needs {2 * self.n_samples}")
+        decode_samples(self.samples, self.n_samples)
         return self
 
     def decoded(self) -> bytes:
-        try:
-            return base64.b64decode(self.samples, validate=True)
-        except binascii.Error as error:
-            raise ValueError(f"samples are not Base64: {error}") from error
+        return decode_samples(self.samples, self.n_samples)
 
 
 class StatusPayload(Contract):
@@ -128,6 +139,90 @@ class RevocationList(Contract):
         description="Revoked, unexpired certificates of wearables that are not on `devices`")
 
 
+class EcgStart(Contract):
+    v: Literal[1]
+    command_id: UUID = Field(description="Also the recording's id: telemetry-v1 carries it as recording_id")
+    type: Literal["ecg_start"]
+    duration_s: int = Field(ge=RECORDING_MIN_S, le=RECORDING_MAX_S,
+                            description="The wearable stops on its own after this long")
+    issued_at: AwareDatetime
+    expires_at: AwareDatetime = Field(description="The wearable refuses the command after this time")
+
+
+class EcgStop(Contract):
+    v: Literal[1]
+    command_id: UUID
+    type: Literal["ecg_stop"]
+    recording_id: UUID = Field(description="The ecg_start command_id of the recording to stop")
+    issued_at: AwareDatetime
+    expires_at: AwareDatetime
+
+
+class Command(RootModel[Annotated[Union[EcgStart, EcgStop], Field(discriminator="type")]]):
+    """command-v1, published by the cloud on mm/fixed/{device_id}/command; the wearable's gateway
+    republishes it on its local broker. QoS 1, not retained. A wearable remembers its last few
+    command_ids, so a redelivery gets the same ack again and starts nothing."""
+    model_config = ConfigDict(title="command-v1")
+
+
+class CommandAck(Contract):
+    """command-ack-v1, published by a wearable on mm/fixed/{device_id}/command_ack, QoS 1."""
+    model_config = ConfigDict(title="command-ack-v1")
+
+    v: Literal[1]
+    command_id: UUID
+    status: Literal["accepted", "rejected"]
+    reason: Literal["busy", "expired", "invalid", "unsupported", "not_ready", "unknown_recording"] | None = Field(
+        None, description="Rejected only: busy (a recording is running), expired, invalid, unsupported (unknown "
+                          "type), not_ready (no clock or no ECG), unknown_recording (a stop for another recording)")
+    sent_at: AwareDatetime | None = Field(None, description="Benchmark only")
+
+    @model_validator(mode="after")
+    def reason_only_when_rejected(self):
+        if (self.status == "rejected") != (self.reason is not None):
+            raise ValueError("a rejected command has a reason, an accepted one has none")
+        return self
+
+
+class Telemetry(Contract):
+    """telemetry-v1, published by a wearable on mm/fixed/{device_id}/telemetry, QoS 1: one chunk of
+    an on-demand recording. (recording_id, seq) identifies a chunk; a gap in seq is a skipped chunk."""
+    model_config = ConfigDict(title="telemetry-v1")
+
+    v: Literal[1]
+    recording_id: UUID = Field(description="The ecg_start command_id")
+    seq: int = Field(ge=0, le=2**31 - 1, description="0 for the first chunk, then +1 per chunk")
+    recording_start: AwareDatetime = Field(description="Time of the recording's first sample")
+    first_sample: int = Field(ge=0, le=2**31 - 1,
+                              description="Index of this chunk's first sample in the recording; its time is "
+                                          "recording_start + first_sample / fs_hz")
+    fs_hz: int = Field(ge=1, le=2000)
+    lead: str = Field(min_length=1, max_length=16, examples=["II"])
+    sensor: str = Field(min_length=1, max_length=16, examples=["ADS1292"])
+    counts_per_mv: int = Field(ge=1, le=32767, description="Scale of the int16 samples")
+    n_samples: int = Field(ge=1, le=MAX_CHUNK_SAMPLES)
+    encoding: Literal["int16le-base64"]
+    samples: str = Field(max_length=(MAX_CHUNK_SAMPLES * 2 + 2) // 3 * 4,
+                         description="n_samples little-endian int16 values, Base64 with padding")
+    leads_off: int = Field(ge=0, description="How many samples of this chunk were taken with leads off")
+    final: bool = Field(description="The recording's last chunk")
+    end_reason: Literal["stop_command", "duration", "sensor_error"] | None = Field(
+        None, description="Only on the final chunk")
+    sent_at: AwareDatetime | None = Field(None, description="Benchmark only")
+
+    @model_validator(mode="after")
+    def consistent(self):
+        decode_samples(self.samples, self.n_samples)
+        if self.leads_off > self.n_samples:
+            raise ValueError("leads_off is more than n_samples")
+        if self.final != (self.end_reason is not None):
+            raise ValueError("end_reason is given exactly when final is true")
+        return self
+
+    def decoded(self) -> bytes:
+        return decode_samples(self.samples, self.n_samples)
+
+
 # What each kind of device may send, and the payload contract of each message type.
 MESSAGES: dict[str, dict[str, type[Contract]]] = {
     "wearable": {"alert": AlertPayload, "status": StatusPayload},
@@ -185,11 +280,14 @@ def describe(error: ValidationError) -> str:
 # --- the shared schema files -------------------------------------------------------------------
 
 PAYLOADS = {"alert-payload-v1": AlertPayload, "status-v1": StatusPayload, "ids-event-v1": IdsEventPayload}
+# Not ingested yet (Iteration 5, Slice 5): published as schemas for the firmware and gateway.
+ON_DEMAND = {"command-v1": Command, "command-ack-v1": CommandAck, "telemetry-v1": Telemetry}
 
 
 def schemas() -> dict[str, dict]:
     files = {name: model.model_json_schema()
-             for name, model in {**PAYLOADS, "ingest-v1": Ingest, "revocation-list-v1": RevocationList}.items()}
+             for name, model in {**PAYLOADS, "ingest-v1": Ingest, "revocation-list-v1": RevocationList,
+                                 **ON_DEMAND}.items()}
     files["ingest-v1"]["properties"]["payload"] = {
         "description": "alert-payload-v1 (msg_type alert), status-v1 (status) or ids-event-v1 (ids_event)",
         "anyOf": [{"$ref": f"{name}.schema.json"} for name in PAYLOADS],

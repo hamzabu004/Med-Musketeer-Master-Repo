@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "telemetry-v1.schema.json",
+  "additionalProperties": false,
+  "description": "telemetry-v1, published by a wearable on mm/fixed/{device_id}/telemetry, QoS 1: one chunk of\nan on-demand recording. (recording_id, seq) identifies a chunk; a gap in seq is a skipped chunk.",
+  "properties": {
+    "v": {
+      "const": 1,
+      "title": "V",
+      "type": "integer"
+    },
+    "recording_id": {
+      "description": "The ecg_start command_id",
+      "format": "uuid",
+      "title": "Recording Id",
+      "type": "string"
+    },
+    "seq": {
+      "description": "0 for the first chunk, then +1 per chunk",
+      "maximum": 2147483647,
+      "minimum": 0,
+      "title": "Seq",
+      "type": "integer"
+    },
+    "recording_start": {
+      "description": "Time of the recording's first sample",
+      "format": "date-time",
+      "title": "Recording Start",
+      "type": "string"
+    },
+    "first_sample": {
+      "description": "Index of this chunk's first sample in the recording; its time is recording_start + first_sample / fs_hz",
+      "maximum": 2147483647,
+      "minimum": 0,
+      "title": "First Sample",
+      "type": "integer"
+    },
+    "fs_hz": {
+      "maximum": 2000,
+      "minimum": 1,
+      "title": "Fs Hz",
+      "type": "integer"
+    },
+    "lead": {
+      "examples": [
+        "II"
+      ],
+      "maxLength": 16,
+      "minLength": 1,
+      "title": "Lead",
+      "type": "string"
+    },
+    "sensor": {
+      "examples": [
+        "ADS1292"
+      ],
+      "maxLength": 16,
+      "minLength": 1,
+      "title": "Sensor",
+      "type": "string"
+    },
+    "counts_per_mv": {
+      "description": "Scale of the int16 samples",
+      "maximum": 32767,
+      "minimum": 1,
+      "title": "Counts Per Mv",
+      "type": "integer"
+    },
+    "n_samples": {
+      "maximum": 2000,
+      "minimum": 1,
+      "title": "N Samples",
+      "type": "integer"
+    },
+    "encoding": {
+      "const": "int16le-base64",
+      "title": "Encoding",
+      "type": "string"
+    },
+    "samples": {
+      "description": "n_samples little-endian int16 values, Base64 with padding",
+      "maxLength": 5336,
+      "title": "Samples",
+      "type": "string"
+    },
+    "leads_off": {
+      "description": "How many samples of this chunk were taken with leads off",
+      "minimum": 0,
+      "title": "Leads Off",
+      "type": "integer"
+    },
+    "final": {
+      "description": "The recording's last chunk",
+      "title": "Final",
+      "type": "boolean"
+    },
+    "end_reason": {
+      "anyOf": [
+        {
+          "enum": [
+            "stop_command",
+            "duration",
+            "sensor_error"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Only on the final chunk",
+      "title": "End Reason"
+    },
+    "sent_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Benchmark only",
+      "title": "Sent At"
+    }
+  },
+  "required": [
+    "v",
+    "recording_id",
+    "seq",
+    "recording_start",
+    "first_sample",
+    "fs_hz",
+    "lead",
+    "sensor",
+    "counts_per_mv",
+    "n_samples",
+    "encoding",
+    "samples",
+    "leads_off",
+    "final"
+  ],
+  "title": "telemetry-v1",
+  "type": "object"
+}
