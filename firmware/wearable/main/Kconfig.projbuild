@@ -51,86 +51,138 @@ config WEARABLE_ALERT_BUTTON_GPIO
     range 0 48
     default 2
     help
-        A press publishes one alert with a synthetic ECG segment. It stands in for the on-device
-        model until Iteration 5.
+        A press publishes one manual alert with the last 10 s of ECG (a synthetic trace while
+        fewer than 10 s have been sampled). The on-device model raises its own alerts.
 
-config WEARABLE_SCREEN_BUTTON_GPIO
-    int "SW2 change-screen button GPIO (to GND, internal pull-up)"
+config WEARABLE_MENU_BUTTON_GPIO
+    int "SW2 menu button GPIO (to GND, internal pull-up)"
     range 0 48
     default 1
     help
-        Each press switches the OLED between the status screen and the live ECG screen, in
-        any connection state.
+        Each press shows the next OLED page: 1 ECG, 2 benchmarks, 3 log, 4 gateway, then 1
+        again. A press while a message is shown dismisses it. Pairing screens ignore it.
 
-menu "ADS1292R ECG front end (SPI)"
+config WEARABLE_TIMEZONE
+    string "Time zone for the OLED's log page (POSIX TZ)"
+    default "PKT-5"
+    help
+        Pakistan Standard Time (UTC+5) by default. POSIX writes the offset with the
+        opposite sign: "PKT-5" is five hours ahead of UTC.
 
-config WEARABLE_ADS_PWDN_GPIO
-    int "PWDN/RESET GPIO (output: high = run, low pulse = reset)"
-    range 0 48
-    default 13
+choice WEARABLE_ECG_FRONTEND
+    prompt "ECG front end"
+    default WEARABLE_ECG_FRONTEND_ADS1292
+    help
+        Where the always-on sampler reads ECG from. Every front end gives 500 SPS int16
+        samples at a stated counts per mV, so the stream and the contracts do not change.
 
-config WEARABLE_ADS_START_GPIO
-    int "START GPIO (output: high = start conversions)"
-    range 0 48
-    default 12
+config WEARABLE_ECG_FRONTEND_ADS1292
+    bool "ADS1292 (SPI)"
 
-config WEARABLE_ADS_DRDY_GPIO
-    int "DRDY GPIO (input, active low, falling-edge interrupt)"
-    range 0 48
-    default 11
+config WEARABLE_ECG_FRONTEND_SYNTH
+    bool "Synthetic trace (bench runs without electrodes)"
 
-config WEARABLE_ADS_CS_GPIO
-    int "CS GPIO (output, active low)"
-    range 0 48
-    default 10
+endchoice
 
-config WEARABLE_ADS_MOSI_GPIO
-    int "MOSI (DIN) GPIO"
-    range 0 48
-    default 9
+menu "ADS1292 pins"
+    depends on WEARABLE_ECG_FRONTEND_ADS1292
 
-config WEARABLE_ADS_MISO_GPIO
-    int "MISO (DOUT) GPIO"
-    range 0 48
-    default 8
-
-config WEARABLE_ADS_SCK_GPIO
-    int "SCK (SCLK) GPIO"
+config WEARABLE_ECG_SPI_SCLK_GPIO
+    int "SCLK GPIO"
     range 0 48
     default 18
 
-config WEARABLE_ADS_GPIO1_GPIO
-    int "ADS GPIO1 (spare I/O) GPIO, input"
+config WEARABLE_ECG_SPI_MOSI_GPIO
+    int "DIN (MOSI) GPIO"
     range 0 48
-    default 17
+    default 9
 
-config WEARABLE_ADS_GPIO2_GPIO
-    int "ADS GPIO2 (spare I/O) GPIO, input"
+config WEARABLE_ECG_SPI_MISO_GPIO
+    int "DOUT (MISO) GPIO"
     range 0 48
-    default 16
+    default 8
 
-config WEARABLE_ADS_CLK_GPIO
-    int "ADS CLK GPIO (output: 512 kHz clock from the ESP)"
+config WEARABLE_ECG_SPI_CS_GPIO
+    int "CS GPIO (active low)"
     range 0 48
+    default 10
+
+config WEARABLE_ECG_DRDY_GPIO
+    int "DRDY GPIO (input, falls when a sample is ready)"
+    range 0 48
+    default 11
+
+config WEARABLE_ECG_START_GPIO
+    int "START GPIO (output)"
+    range 0 48
+    default 12
+
+config WEARABLE_ECG_PWDN_GPIO
+    int "PWDN/RESET GPIO (output, active low)"
+    range 0 48
+    default 13
+
+config WEARABLE_ECG_CLK_GPIO
+    int "CLK GPIO (output: 512 kHz clock from the ESP, -1 for none)"
+    range -1 48
     default 15
     help
         The module ties CLKSEL low, so the ADS1292R has no clock of its own: the ESP drives a
         512 kHz square wave (LEDC timer 0, channel 0) on this pin. Without it the chip neither
-        converts nor answers on SPI.
+        converts nor answers on SPI. Set -1 for a module that uses the internal oscillator.
 
-config WEARABLE_ADS_ECG_CHANNEL
-    int "ADS1292R channel that carries the ECG (1 or 2)"
+config WEARABLE_ECG_CHANNEL
+    int "Channel that carries the ECG (1 or 2)"
     range 1 2
     default 2
     help
         On the ADS1292R, channel 1 is shared with respiration, so ECG modules usually wire the
         electrodes to channel 2. The other channel is powered down.
 
-config WEARABLE_ADS_SPI_HZ
-    int "SPI clock for data reads (Hz), mode 1, MSB first"
-    range 1000000 4000000
-    default 2000000
-
 endmenu
+
+config WEARABLE_ECG_LEAD
+    string "ECG lead name"
+    default "II"
+    help
+        The lead the electrodes on the ECG channel form, reported with each alert and recording.
+        Lead II (INxN on the right arm, INxP on the left leg, RLD on the right leg) is the
+        closest match to MIT-BIH MLII, which the on-device model was trained on.
+
+config WEARABLE_ECG_DEBUG_DUMP
+    bool "Print ECG samples to the serial log (debug)"
+    default n
+    help
+        Every 5 s, prints the last second of samples on one "ECG_DUMP" line, with how many
+        were taken with leads off, so the trace can be plotted from a serial capture.
+        For bench checks only.
+
+config WEARABLE_EDGE_MODEL
+    bool "On-device beat classifier (1D-CNN, TFLite Micro)"
+    default y
+    help
+        Detects each beat (Pan-Tompkins at 128 Hz), classifies it as N, S or V with the
+        INT8 1D-CNN in ecg_model/, and raises an alert when the rule below is met.
+
+config WEARABLE_EDGE_ALERT_WINDOW_BEATS
+    int "Alert rule: beats in the window"
+    depends on WEARABLE_EDGE_MODEL
+    range 1 32
+    default 10
+
+config WEARABLE_EDGE_ALERT_MIN_ABNORMAL
+    int "Alert rule: S or V beats in the window that raise an alert"
+    depends on WEARABLE_EDGE_MODEL
+    range 1 32
+    default 3
+    help
+        Must not exceed the window. A single S beat is right only about two times in three
+        on the MIT-BIH test set, so one beat alone is too noisy.
+
+config WEARABLE_EDGE_ALERT_COOLDOWN_S
+    int "Alert rule: seconds between model alerts"
+    depends on WEARABLE_EDGE_MODEL
+    range 0 3600
+    default 60
 
 endmenu

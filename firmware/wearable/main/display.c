@@ -22,10 +22,6 @@ static const char *TAG = "oled";
 static esp_lcd_panel_handle_t panel;
 static SemaphoreHandle_t display_mutex;
 static uint8_t framebuffer[OLED_WIDTH * OLED_HEIGHT / 8];
-/* The last status screen (text or QR) the network code drew. It is kept while another screen is
- * shown, so SW2 can return to it. */
-static uint8_t status_framebuffer[OLED_WIDTH * OLED_HEIGHT / 8];
-static display_screen_t current_screen = DISPLAY_SCREEN_STATUS;
 
 static const uint8_t *glyph(char c)
 {
@@ -64,6 +60,9 @@ static const uint8_t *glyph(char c)
     case '.': { static const uint8_t g[5] = {0,0x60,0x60,0,0}; return g; }
     case ':': { static const uint8_t g[5] = {0,0x36,0x36,0,0}; return g; }
     case '/': { static const uint8_t g[5] = {0x20,0x10,0x08,0x04,0x02}; return g; }
+    case '%': { static const uint8_t g[5] = {0x23,0x13,0x08,0x64,0x62}; return g; }
+    case '+': { static const uint8_t g[5] = {0x08,0x08,0x3e,0x08,0x08}; return g; }
+    case '>': { static const uint8_t g[5] = {0x00,0x41,0x22,0x14,0x08}; return g; }
     default: return question;
     }
 }
@@ -152,20 +151,62 @@ esp_err_t display_init(void)
     display_mutex = xSemaphoreCreateMutex();
     ESP_RETURN_ON_FALSE(display_mutex, ESP_ERR_NO_MEM, TAG, "display mutex allocation failed");
     memset(framebuffer, 0, sizeof(framebuffer));
-    memset(status_framebuffer, 0, sizeof(status_framebuffer));
     flush();
     return ESP_OK;
+}
+
+static void draw_lines(const char *const lines[6])
+{
+    memset(framebuffer, 0, sizeof(framebuffer));
+    for (size_t i = 0; i < 6; ++i) draw_text(2, (int)i * 10 + 1, lines[i]);
+    flush();
 }
 
 void display_show_text(const char *line1, const char *line2, const char *line3,
                        const char *line4, const char *line5, const char *line6)
 {
-    const char *lines[] = {line1, line2, line3, line4, line5, line6};
+    const char *const lines[] = {line1, line2, line3, line4, line5, line6};
     if (!display_mutex || xSemaphoreTake(display_mutex, portMAX_DELAY) != pdTRUE) return;
+    draw_lines(lines);
+    xSemaphoreGive(display_mutex);
+}
+
+/* The page header: the title on the left, a link icon on the right (filled: connected to the
+ * gateway, hollow: not), and a rule under both. */
+static void draw_header(const char *title, bool online)
+{
     memset(framebuffer, 0, sizeof(framebuffer));
-    for (size_t i = 0; i < 6; ++i) draw_text(2, (int)i * 10 + 1, lines[i]);
-    memcpy(status_framebuffer, framebuffer, sizeof(framebuffer));
-    if (current_screen == DISPLAY_SCREEN_STATUS) flush();
+    draw_text(2, 1, title);
+    for (int dy = -3; dy <= 3; ++dy) {
+        for (int dx = -3; dx <= 3; ++dx) {
+            const int d2 = dx * dx + dy * dy;
+            if (d2 <= 10 && (online || d2 >= 5)) pixel_set(OLED_WIDTH - 5 + dx, 4 + dy, true);
+        }
+    }
+    for (int x = 0; x < OLED_WIDTH; ++x) pixel_set(x, DISPLAY_PAGE_RULE, true);
+}
+
+void display_show_page(const char *title, bool online, const char *const lines[DISPLAY_PAGE_LINES])
+{
+    if (!display_mutex || xSemaphoreTake(display_mutex, portMAX_DELAY) != pdTRUE) return;
+    draw_header(title, online);
+    for (int i = 0; i < DISPLAY_PAGE_LINES; ++i) draw_text(2, DISPLAY_PAGE_RULE + 3 + i * 10, lines[i]);
+    flush();
+    xSemaphoreGive(display_mutex);
+}
+
+void display_show_trace_page(const char *title, bool online,
+                             const uint8_t top[DISPLAY_TRACE_COLUMNS],
+                             const uint8_t bottom[DISPLAY_TRACE_COLUMNS])
+{
+    if (!display_mutex || xSemaphoreTake(display_mutex, portMAX_DELAY) != pdTRUE) return;
+    draw_header(title, online);
+    for (int x = 0; x < DISPLAY_TRACE_COLUMNS && x < OLED_WIDTH; ++x) {
+        for (int y = top[x]; y <= bottom[x] && y < DISPLAY_TRACE_ROWS; ++y) {
+            pixel_set(x, DISPLAY_TRACE_TOP + y, true);
+        }
+    }
+    flush();
     xSemaphoreGive(display_mutex);
 }
 
@@ -192,73 +233,6 @@ void display_show_qr(esp_qrcode_handle_t qr)
                 }
             }
         }
-    }
-    memcpy(status_framebuffer, framebuffer, sizeof(framebuffer));
-    if (current_screen == DISPLAY_SCREEN_STATUS) flush();
-    xSemaphoreGive(display_mutex);
-}
-
-void display_set_screen(display_screen_t screen)
-{
-    if (!display_mutex || xSemaphoreTake(display_mutex, portMAX_DELAY) != pdTRUE) return;
-    current_screen = screen;
-    if (screen == DISPLAY_SCREEN_STATUS) {
-        memcpy(framebuffer, status_framebuffer, sizeof(framebuffer));
-        flush();
-    }
-    xSemaphoreGive(display_mutex);
-}
-
-display_screen_t display_get_screen(void)
-{
-    return current_screen;
-}
-
-#define ECG_TOP 11 /* waveform rows 11..63, under the title line */
-
-static void draw_vline(int x, int y0, int y1)
-{
-    if (y0 > y1) { int t = y0; y0 = y1; y1 = t; }
-    for (int y = y0; y <= y1; ++y) pixel_set(x, y, true);
-}
-
-void display_show_ecg(const int32_t *lo, const int32_t *hi, size_t n, int32_t min_span,
-                      const char *title, const char *note1, const char *note2)
-{
-    if (!display_mutex || xSemaphoreTake(display_mutex, portMAX_DELAY) != pdTRUE) return;
-    if (current_screen != DISPLAY_SCREEN_ECG) {
-        xSemaphoreGive(display_mutex);
-        return;
-    }
-    memset(framebuffer, 0, sizeof(framebuffer));
-    draw_text(2, 1, title);
-    for (int x = 0; x < OLED_WIDTH; x += 2) pixel_set(x, ECG_TOP - 2, true);
-
-    if (n == 0) {
-        draw_text(2, 26, note1);
-        draw_text(2, 38, note2);
-    } else {
-        if (note1 && note1[0]) draw_text(OLED_WIDTH - 6 * (int)strlen(note1) - 2, 1, note1);
-        int32_t vmin = lo[0], vmax = hi[0];
-        for (size_t i = 1; i < n; ++i) {
-            if (lo[i] < vmin) vmin = lo[i];
-            if (hi[i] > vmax) vmax = hi[i];
-        }
-        int64_t span = (int64_t)vmax - vmin;
-        int64_t mid = ((int64_t)vmax + vmin) / 2;
-        if (span < min_span) span = min_span;
-        const int rows = OLED_HEIGHT - ECG_TOP - 1;
-        #define ROW(v) (OLED_HEIGHT - 1 - (int)((((int64_t)(v) - (mid - span / 2)) * rows) / span))
-        const int x0 = OLED_WIDTH - (int)n; /* newest column on the right */
-        for (size_t i = 0; i < n; ++i) {
-            int32_t a = lo[i], b = hi[i];
-            if (i > 0) { /* join to the previous column so the trace has no gaps */
-                if (hi[i - 1] < a) a = hi[i - 1];
-                if (lo[i - 1] > b) b = lo[i - 1];
-            }
-            draw_vline(x0 + (int)i, ROW(a), ROW(b));
-        }
-        #undef ROW
     }
     flush();
     xSemaphoreGive(display_mutex);
