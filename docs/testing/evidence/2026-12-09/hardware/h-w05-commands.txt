@@ -1,0 +1,7 @@
+sent ecg_start c288afab-678d-4282-8a41-d5120ca74389 (15 s, expires in 15 s)
+sent ecg_start c288afab-678d-4282-8a41-d5120ca74389 (15 s, expires in 15 s)
+sent ecg_start 11187c22-7e83-48d2-8194-a7a097f6f7d0 (15 s, expires in -1 s)
+sent ecg_start 7f7620c8-f688-4378-a9a9-9ac12e13a484 (60 s, expires in 15 s)
+sent ecg_start 61476006-715b-404b-939a-a2a297f8aa60 (60 s, expires in 15 s)
+sent ecg_stop 656526d3-6eb3-47c5-9c55-c7b67063a64d for 7f7620c8-f688-4378-a9a9-9ac12e13a484
+done: recordings c288afab-678d-4282-8a41-d5120ca74389 (duration) and 7f7620c8-f688-4378-a9a9-9ac12e13a484 (stop_command)

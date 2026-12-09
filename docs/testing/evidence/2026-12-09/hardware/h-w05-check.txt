@@ -1,0 +1,3 @@
+recording c288afab-678d-4282-8a41-d5120ca74389: duration
+recording 7f7620c8-f688-4378-a9a9-9ac12e13a484: stop_command
+alert: 1, status: 1, command_ack: 6, telemetry: 21, errors: 0
